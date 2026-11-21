@@ -2,6 +2,12 @@
 
 
 
+---
+## 2.6.X — 2026-XXXXX
+
+### Changed
+- Fixed bug with bibkey for Fermi-LAT Collaboration.
+
 
 ---
 ## 2.6.5 — 2026-08-14
