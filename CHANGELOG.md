@@ -3,10 +3,11 @@
 
 
 ---
-## 2.6.X — 2026-XXXXX
+## 2.6.6 — 2026-12-12
 
 ### Changed
 - Fixed bug with bibkey for Fermi-LAT Collaboration.
+- Fixed bug with KASCADE-Grande collaboration name.
 
 
 ---
