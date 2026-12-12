@@ -38,7 +38,8 @@ const knownCollabs = Dict(
 	"rno-g" => "rnog",
 	"super-kamiokande" => "superkamiokande",
 	"telescope array" => "ta",
-	"tibet as\$\\gamma\$" => "tibet",
+	"tibet asgamma" => "tibet",
+	"tibet as" => "tibet",
 	"tpc/two-gamma" => "tpctwogamma",
 	"virgo" => "virgo",
 )

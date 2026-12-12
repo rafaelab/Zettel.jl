@@ -7,7 +7,7 @@
 
 ### Changed
 - Fixed bug with bibkey for Fermi-LAT Collaboration.
-- Fixed bug with KASCADE-Grande collaboration name.
+- Fixed bug with KASCADE-Grande and Tibet ASγ collaboration name.
 
 
 ---
