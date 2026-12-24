@@ -5,8 +5,9 @@
 
 Handle the `doi` subcommand and fetch one entry from a DOI metadata source.
 Expected form:
-	`doi <doi> [--source <name>] [--to <fmt>] [--output <file>] [--mailto <email>] [--plus-token <token>]`
+	`doi <doi> [--source <name>] [--to <fmt>] [--output <file>] [--mailto <email>] [--plus-token <token>] [--forceKey <key>]`
 For source `crossref`, polite access requires a contact email via `--mailto` or `CROSSREF_MAILTO`.
+With `--forceKey`, the fetched entry carries exactly `<key>` instead of the key derived from the metadata.
 """
 function runDoiCLI(args::Vector{String}; output::IO = stdout)
 	doi = nothing
@@ -15,6 +16,7 @@ function runDoiCLI(args::Vector{String}; output::IO = stdout)
 	outputPath = nothing
 	mailto = nothing
 	plusToken = nothing
+	forcedKey = nothing
 
 	i = 1
 	while i ≤ length(args)
@@ -44,6 +46,10 @@ function runDoiCLI(args::Vector{String}; output::IO = stdout)
 			i += 1
 			i > length(args) && throw(err)
 			plusToken = args[i]
+		elseif arg == "--forceKey"
+			i += 1
+			i > length(args) && throw(err)
+			forcedKey = checkForcedKey(args[i])
 		elseif startswith(arg, "-")
 			throw(ArgumentError("Unknown option in doi mode: $(arg)."))
 		else
@@ -81,6 +87,9 @@ function runDoiCLI(args::Vector{String}; output::IO = stdout)
 	end
 
 	entry = fetchFromDoiSource(doi; source = source, mailto = mailto, plusToken = plusToken)
+	if ! isnothing(forcedKey)
+		entry = ZettelEntry(forcedKey, entry.entryType, entry.fields)
+	end
 	text = renderDoiEntry(entry, toFormat)
 
 	if isnothing(outputPath)
@@ -256,11 +265,13 @@ Run the `paste` subcommand: read a BibTeX entry from `input` (stdin).
 Optionally print it in the requested format to `output`, and optionally add it to a library.
 When `--library` is present, the inserted entry receives a generated key based on the first author or collaboration and publication year.
 When `--library` points at a `.json`/`.yaml` file, the pasted BibTeX entry is converted to that library's format before it is inserted (BibTeX TeX escapes become UTF-8).
+With `--forceKey <key>`, the single pasted entry gets exactly `<key>` (no generated key, no pattern check); with `--library` the key must not already exist there.
 At least one of `--to` or `--library` must be given.
 """
 function runPasteCLI(args::Vector{String}; input::IO = stdin, output::IO = stdout)
 	toFormat = nothing
 	libraryPath = nothing
+	forcedKey = nothing
 
 	i = 1
 	while i ≤ length(args)
@@ -276,6 +287,10 @@ function runPasteCLI(args::Vector{String}; input::IO = stdin, output::IO = stdou
 				throw(err)
 			end
 			libraryPath = args[i]
+		elseif arg == "--forceKey"
+			i += 1
+			i > length(args) && throw(err)
+			forcedKey = checkForcedKey(args[i])
 		elseif startswith(arg, "-")
 			throw(ArgumentError("Unknown option in paste mode: $(arg)."))
 		else
@@ -298,10 +313,15 @@ function runPasteCLI(args::Vector{String}; input::IO = stdin, output::IO = stdou
 		write(path, bibtexText)
 		return readBibtexLibrary(path)
 	end
+	if ! isnothing(forcedKey) && length(incoming) ≠ 1
+		throw(ArgumentError("paste: --forceKey needs exactly one pasted entry, but $(length(incoming)) were given."))
+	end
 
 	rendered = incoming
 	if ! isnothing(libraryPath)
-		rendered = addEntriesToLibrary(incoming, libraryPath)
+		rendered = addEntriesToLibrary(incoming, libraryPath; forcedKey = forcedKey)
+	elseif ! isnothing(forcedKey)
+		rendered = ZettelLibrary([entryWithForcedLibraryKey(first(values(incoming)), forcedKey, Set{String}())])
 	end
 
 	if ! isnothing(toFormat)
@@ -319,11 +339,13 @@ end
 
 Handle `libupdate` mode.
 It reads one BibTeX entry from `input` and generate/adjust the key (`surnameYYYYx` or collaboration-based token).
+`--key <key>` replaces the suggestion by a key that must still follow the generated pattern; `--forceKey <key>` inserts the entry under exactly `<key>`, with no pattern check and no interactive prompt, provided the key is not already in the library.
 A back up `.bib` library with a timestamp suffix is created to preserve the pre-update state.
 """
 function runLibUpdateCLI(args::Vector{String}; input::IO = stdin, output::IO = stdout)
 	libraryPath = nothing
 	keyOverride = nothing
+	forcedKey = nothing
 	fileDir = nothing
 
 	i = 1
@@ -338,6 +360,10 @@ function runLibUpdateCLI(args::Vector{String}; input::IO = stdin, output::IO = s
 			i += 1
 			i > length(args) && throw(err)
 			keyOverride = strip(args[i])
+		elseif arg == "--forceKey"
+			i += 1
+			i > length(args) && throw(err)
+			forcedKey = checkForcedKey(args[i])
 		elseif arg == "--fileDir"
 			i += 1
 			i > length(args) && throw(err)
@@ -355,6 +381,9 @@ function runLibUpdateCLI(args::Vector{String}; input::IO = stdin, output::IO = s
 	end
 	if ! isfile(libraryPath)
 		throw(ArgumentError("libupdate: library file not found: $(libraryPath)"))
+	end
+	if ! isnothing(keyOverride) && ! isnothing(forcedKey)
+		throw(ArgumentError("libupdate: --key and --forceKey cannot be used together."))
 	end
 
 	if input isa Base.TTY
@@ -379,54 +408,59 @@ function runLibUpdateCLI(args::Vector{String}; input::IO = stdin, output::IO = s
 	lib = loadLibrary(libraryPath)
 	existing = Set(String.(collect(keys(lib.entries))))
 
-	fileKey = keyFromFileField(entry.fields)
-
-	collabToken, collabName = collaborationTokenForGeneratedKey(entry.fields)
-	useCollaboration = ! isnothing(collabToken) && shouldUseCollaborationForGeneratedKey(entry.fields)
-	if ! isnothing(collabToken) && ! useCollaboration
-		@warn "Detected `onbehalf=true`. Author surname takes precedence over collaboration token: $(collabName)."
-	end
-	baseToken = useCollaboration ? collabToken : authorTokenForGeneratedKey(entry.fields)
-	yearToken = yearTokenForGeneratedKey(entry.fields)
-	suggestedKey = nextAvailableGeneratedKey(baseToken, yearToken, existing)
-
-	currentKey = entry.key
-	currentPatternOk = validGeneratedKeyPattern(currentKey)
-	currentExists = currentKey ∈ existing
-
-	finalKey = suggestedKey
 	allowExistingKey = false
-	if ! isnothing(keyOverride)
-		if ! validGeneratedKeyPattern(keyOverride)
-			throw(ArgumentError("libupdate: invalid --key value '$(keyOverride)'; expected lowercase(authorSurname)YearX"))
+	if ! isnothing(forcedKey)
+		# exactly the requested key: no generated suggestion (which would also require a 4-digit year), no prompts, no overwrite
+		finalKey = entryWithForcedLibraryKey(entry, forcedKey, existing).key
+	else
+		fileKey = keyFromFileField(entry.fields)
+
+		collabToken, collabName = collaborationTokenForGeneratedKey(entry.fields)
+		useCollaboration = ! isnothing(collabToken) && shouldUseCollaborationForGeneratedKey(entry.fields)
+		if ! isnothing(collabToken) && ! useCollaboration
+			@warn "Detected `onbehalf=true`. Author surname takes precedence over collaboration token: $(collabName)."
 		end
-		if keyOverride ∈ existing
-			throw(ArgumentError("libupdate: key '$(keyOverride)' already exists in library"))
-		end
-		finalKey = keyOverride
-	elseif ! isnothing(fileKey)
-		if validGeneratedKeyPattern(fileKey)
-			finalKey = fileKey
-			allowExistingKey = true
-		else
-			@warn "File field key does not match expected pattern $(fileKey)." 
-			if acceptFileKeyFromTty(fileKey; output = output)
+		baseToken = useCollaboration ? collabToken : authorTokenForGeneratedKey(entry.fields)
+		yearToken = yearTokenForGeneratedKey(entry.fields)
+		suggestedKey = nextAvailableGeneratedKey(baseToken, yearToken, existing)
+
+		currentKey = entry.key
+		currentPatternOk = validGeneratedKeyPattern(currentKey)
+		currentExists = currentKey ∈ existing
+
+		finalKey = suggestedKey
+		if ! isnothing(keyOverride)
+			if ! validGeneratedKeyPattern(keyOverride)
+				throw(ArgumentError("libupdate: invalid --key value '$(keyOverride)'; expected lowercase(authorSurname)YearX"))
+			end
+			if keyOverride ∈ existing
+				throw(ArgumentError("libupdate: key '$(keyOverride)' already exists in library"))
+			end
+			finalKey = keyOverride
+		elseif ! isnothing(fileKey)
+			if validGeneratedKeyPattern(fileKey)
 				finalKey = fileKey
 				allowExistingKey = true
+			else
+				@warn "File field key does not match expected pattern $(fileKey)."
+				if acceptFileKeyFromTty(fileKey; output = output)
+					finalKey = fileKey
+					allowExistingKey = true
+				end
 			end
+		elseif useCollaboration
+			@warn string(
+				"`collaboration`` field detected; using collaboration token for key generation:\n",
+				". collaboration = $(collabName)\n",
+				". suggested_key = $(suggestedKey)"
+			)
+			println(output, "Current key:   $(currentKey)")
+			println(output, "Suggested key: $(suggestedKey)")
+			println(output, "")
+			finalKey = chooseKeyFromTty(suggestedKey, existing; output = output)
+		elseif currentKey ≠ suggestedKey || ! currentPatternOk || currentExists
+			println(output, "Using key '$(suggestedKey)' (original key was '$(currentKey)').")
 		end
-	elseif useCollaboration
-		@warn string(
-			"`collaboration`` field detected; using collaboration token for key generation:\n", 
-			". collaboration = $(collabName)\n",
-			". suggested_key = $(suggestedKey)"
-		)
-		println(output, "Current key:   $(currentKey)")
-		println(output, "Suggested key: $(suggestedKey)")
-		println(output, "")
-		finalKey = chooseKeyFromTty(suggestedKey, existing; output = output)
-	elseif currentKey ≠ suggestedKey || ! currentPatternOk || currentExists
-		println(output, "Using key '$(suggestedKey)' (original key was '$(currentKey)').")
 	end
 
 	candidateEntry = ZettelEntry(finalKey, entry.entryType, entry.fields)

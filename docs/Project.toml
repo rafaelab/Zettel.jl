@@ -2,5 +2,8 @@
 Documenter = "e30172f5-a6a5-5a46-863b-614d45cd2de4"
 Zettel = "2ca6f6d1-94fa-4d7c-a447-9ff9492802f1"
 
+[sources]
+Zettel = {path = "/Users/rab/Library/CloudStorage/Dropbox/softwares/Zettel.jl"}
+
 [compat]
 Documenter = "1"

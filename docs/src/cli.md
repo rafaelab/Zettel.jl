@@ -19,12 +19,12 @@ Don't forget to add `bin/zettel` to your `$PATH`.
 
 The CLI supports seven modes:
 - `zettel convert <input> <output> [--from <fmt>] --to <fmt>`
-- `zettel doi <doi> [--source <name>] [--to <fmt>] [--output <file>] [--mailto <email>] [--plus-token <token>]`
+- `zettel doi <doi> [--source <name>] [--to <fmt>] [--output <file>] [--mailto <email>] [--plus-token <token>] [--forceKey <key>]`
 - `zettel --query <bibkey> --library <file>`
 - `zettel bbl <bblfile> <input-library> <output-library>`
-- `zettel paste [--to <fmt>] --library <file>`
+- `zettel paste [--to <fmt>] --library <file> [--forceKey <key>]`
 - `zettel paste --to <fmt>`
-- `zettel libupdate --library <file> [--key <key>] [--fileDir <dir>]`
+- `zettel libupdate --library <file> [--key <key> | --forceKey <key>] [--fileDir <dir>]`
 - `zettel <auxfile> [options]`
 
 Supported formats are `bib`, `json`, and `yaml`.
@@ -188,6 +188,12 @@ Notes:
 - Entries inserted into a library receive generated keys of the form `surnameYYYYx` or, when appropriate, a collaboration-based key.
 - When `--to` and `--library` are used together, the printed entry is the prepared library entry, including the generated key and normalised fields.
 - When the library does not exist yet, it is created.
+- `--forceKey <key>` gives the pasted entry exactly `<key>`: no key is generated, and the key may use any case or pattern (e.g. `myKey22026a`). It needs exactly one pasted entry, and it is refused when the key already exists in the library, so an existing entry is never overwritten.
+
+Force a key while adding to a library:
+```bash
+pbpaste | zettel paste --library references.json --forceKey myKey22026a
+```
 
 Relevant example scripts:
 - [`examples/cli-paste_conversion.sh`](https://github.com/rafaelab/Zettel.jl/tree/main/examples/cli-paste_conversion.sh)
@@ -215,6 +221,14 @@ Current behaviour:
 
 When running interactively from a terminal (TTY), `libupdate` prompts you to confirm or override the suggested key before proceeding.
 When running in a non-interactive pipeline the suggested key is applied silently.
+
+Two options replace the suggested key:
+- `--key <key>` must still follow the `surnameYYYYx` pattern and must not exist in the library;
+- `--forceKey <key>` inserts the entry under exactly `<key>`, whatever its case or pattern, with no prompt and no generated suggestion (so the pasted entry does not need a 4-digit year). It is refused when the key already exists in the library. Duplicate detection still applies.
+
+```bash
+pbpaste | zettel libupdate --library references.bib --forceKey myKey22026a
+```
 
 Relevant example scripts:
 - [`examples/zettelLibUpdate.sh`](https://github.com/rafaelab/Zettel.jl/tree/main/examples/zettelLibUpdate.sh)
@@ -255,6 +269,7 @@ Relevant example scripts:
 - `-o`, `--output <file>`: write to a file instead of stdout
 - `-m`, `--mailto <email>`: Crossref contact email
 - `--plus-token <token>`: Crossref Metadata Plus token
+- `--forceKey <key>`: give the fetched entry exactly this key
 
 ### `bbl`
 
@@ -266,11 +281,13 @@ Relevant example scripts:
 
 - `-t`, `--to <fmt>`: print the converted entry to stdout
 - `-l`, `--library <file>`: append the entry to a library file
+- `--forceKey <key>`: use exactly this key for the single pasted entry; refused if it already exists in the library
 
 ### `libupdate`
 
 - `-l`, `--library <file>`: target library file
-- `--key <key>`: force a specific key
+- `--key <key>`: use a specific key that follows the `surnameYYYYx` pattern
+- `--forceKey <key>`: use exactly this key, with no pattern check and no prompt; refused if it already exists in the library
 - `--fileDir <dir>`: attachment search directory, defaulting to `<libraryDir>/files`
 
 ### AUX mode
