@@ -17,7 +17,7 @@ PythonCall = "6099a3de-0909-46bc-b1f4-468b9a2dfc0d"
 YAML = "ddb6d928-2868-570f-bddf-ab3f9cf99eb6"
 
 [sources]
-Pybtex = {url = "https://github.com/rafaelab/pybtex.jl"}
+Pybtex = {rev = "main", url = "https://github.com/rafaelab/pybtex.jl"}
 
 [compat]
 HTTP = "1"

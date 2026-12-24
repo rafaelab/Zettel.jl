@@ -3,6 +3,29 @@
 
 
 ---
+## 2.6.6 — 2026-02-24
+## [current]
+
+### TeX escaping
+- Fixed `\\&` in BibTeX output, which LaTeX reads as a line break followed by an alignment tab ("Misplaced alignment tab character &"). Since 2.6.4 `encodeTex` escaped every `&`, including one already written as `\&`, so a JSON or YAML value in TeX style (`A\&A`, written by hand or by versions before 2.6.4) became `A\\&A` on conversion to BibTeX. `encodeTex` now leaves an `&` preceded by an odd number of backslashes as it is, which makes it idempotent on ampersands; after an even number (`\\&`, a line break) the `&` is still escaped.
+- A `.bib` file that already carries `\\&` is repaired by a BibTeX round trip (`zettel convert in.bib out.bib --to bib`): it is read as `\&` and written back as `\&`.
+- `.bbl` files generated from an `.aux` file are now TeX-encoded, as BibTeX output is. Field values are stored with a plain `&`, which was copied as a bare `&` into the `.bbl` and broke compilation for journals such as `A&A`. Non-ASCII characters are now also written as TeX accents in the `.bbl` (`Müller` → `M\"uller`); `\bibitem[...]` labels are unchanged.
+
+### AUX → BBL
+- Fixed `\nocite{*}` (`\citation{*}` in the `.aux`): `writeBblFromAux` threw `UndefVarError: keys`, because a local variable shadowed `Base.keys`.
+- Fixed `alpha` labels for first authors with non-ASCII names: the label sliced the name by bytes (`"Müller"[1 : 3]`) and threw a `StringIndexError`. It now takes the first three characters (`Mül21`) and drops grouping braces, so `{CMS}` gives `CMS12` rather than an unbalanced `{CM12`.
+
+### CLI
+- New option `--forceKey <key>` for `paste`, `libupdate` and `doi`: the new entry gets exactly `<key>`, in any case or pattern (e.g. `myKey22026a`), with no generated key, no interactive prompt and no 4-digit year required. The key must be non-empty and contain no whitespace and none of `{ } ( ) , " # % \ = ~`.
+- A forced key never overwrites an entry: `paste --library` and `libupdate` refuse a key that already exists in the library. `paste --forceKey` requires exactly one pasted entry, and `libupdate` refuses `--key` together with `--forceKey`. Duplicate detection in `libupdate` still applies.
+- The help text of `libupdate --key` now states that the key must follow the `surnameYYYYx` pattern (behaviour unchanged).
+
+### Helpers
+- `isAsciiUnreserved` returned `nothing` for every byte (a bare `return` on its own line), so `encodeUriComponent` threw a `TypeError` for any input. Both now work.
+- `fileExtensionFromFormat(format)` called `getFileExtension` on a type and threw a `MethodError`; it now forwards to the method for the format's type.
+
+
+---
 ## 2.6.6 — 2026-12-12
 
 ### Changed
