@@ -506,6 +506,7 @@ Convert UTF-8 characters in `s` to their TeX equivalents using the `utf8ToTex` t
 Note: left/right curly quotes (`\u201C`/`\u201D`) are encoded as ` `` ` and `''` respectively.
 ASCII double quote (`"`) has no unique TeX equivalent and is left unchanged.
 A plain `&` is escaped to `\\&` so BibTeX output stays valid (e.g. "A&A" -> "A\\&A").
+An `&` that is already escaped (preceded by an odd number of backslashes) is left as it is, so the function is idempotent on ampersands: a JSON or YAML value written in TeX style (`A\\&A`) does not become `A\\\\&A`, which LaTeX reads as a line break followed by an alignment tab.
 
 # Input
 - `s` [`AbstractString`]: string possibly containing UTF-8 characters.
@@ -519,19 +520,21 @@ function encodeTex(s::AbstractString)
 	# Encode one source character at a time to avoid remapping inside generated TeX snippets.
 	# Example: ñ -> \~n should not then rewrite ~ as \textasciitilde{}.
 	io = IOBuffer()
+	backslashRun = 0
 	for ch ∈ String(s)
 		chs = string(ch)
 		if haskey(mapping, chs)
 			print(io, mapping[chs])
 		elseif ch == '&'
-			# `&` is always special in (La)TeX and must be escaped in BibTeX values
-			# (e.g. the journal "A&A" -> "A\&A"); JSON/YAML keep the plain `&`.
-			print(io, "\\&")
+			# `&` is always special in (La)TeX and must be escaped in BibTeX values (e.g. the journal "A&A" -> "A\&A"); JSON/YAML keep the plain `&`.
+			# After an odd run of backslashes it is already escaped (`\&`); after an even run (`\\&`) the backslashes are a line break and the `&` still needs escaping.
+			print(io, isodd(backslashRun) ? "&" : "\\&")
 		elseif isascii(ch)
 			print(io, ch)
 		else
 			print(io, _encodeAccentFallback(ch))
 		end
+		backslashRun = ch == '\\' ? backslashRun + 1 : 0
 	end
 
 	return String(take!(io))

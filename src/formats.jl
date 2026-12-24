@@ -65,7 +65,7 @@ Get the canonical file extension for a bibliography format.
 @inline fileExtensionFromFormat(::Type{BibtexFormat}) = "bib"
 @inline fileExtensionFromFormat(::Type{JsonFormat}) = "json"
 @inline fileExtensionFromFormat(::Type{YamlFormat}) = "yaml"
-fileExtensionFromFormat(format::BibliographyFormat) = getFileExtension(typeof(format))
+fileExtensionFromFormat(format::BibliographyFormat) = fileExtensionFromFormat(typeof(format))
 
 
 # ----------------------------------------------------------------------------------------------- #

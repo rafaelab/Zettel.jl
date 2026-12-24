@@ -136,14 +136,7 @@ Return whether a byte is an unreserved ASCII URI character.
 - `true` if `b` is unreserved, otherwise `false`.
 """
 function isAsciiUnreserved(b::UInt8)
-	return 
-		(UInt8('A') ≤ b ≤ UInt8('Z')) ||
-		(UInt8('a') ≤ b ≤ UInt8('z')) ||
-		(UInt8('0') ≤ b ≤ UInt8('9')) ||
-		b == UInt8('-') ||
-		b == UInt8('.') ||
-		b == UInt8('_') ||
-		b == UInt8('~')
+	return (UInt8('A') ≤ b ≤ UInt8('Z')) || (UInt8('a') ≤ b ≤ UInt8('z')) || (UInt8('0') ≤ b ≤ UInt8('9')) || b ∈ (UInt8('-'), UInt8('.'), UInt8('_'), UInt8('~'))
 end
 
 

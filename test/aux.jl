@@ -320,3 +320,42 @@ end
 
 # ----------------------------------------------------------------------------------------------- #
 #
+@testset "Aux: \\nocite{*} cites every library entry" begin
+	mktempdir() do dir
+		libPath = joinpath(dir, "library.json")
+		writeJsonLibrary(ZettelLibrary([sampleArticle(), sampleBook()]), libPath)
+		auxPath = joinpath(dir, "all.aux")
+		write(auxPath, "\\relax\n\\citation{*}\n\\bibdata{library}\n\\bibstyle{unsrt}\n")
+		bblPath = joinpath(dir, "all.bbl")
+
+		result = writeBblFromAux(auxPath; outputPath = bblPath)
+		@test sort(result.usedKeys) == ["Einstein1905", "Misner1973"]
+		@test isempty(result.absent)
+		text = read(bblPath, String)
+		@test occursin("\\bibitem{Einstein1905}", text)
+		@test occursin("\\bibitem{Misner1973}", text)
+	end
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "Aux: alpha labels count characters, not bytes" begin
+	entry = ZettelEntry("muller2021a", "article", OrderedDict{String, String}("author" => "Müller, J.", "title" => "T", "year" => "2021"))
+	@test Zettel._alphaLabel(entry, "muller2021a") == "Mül21"
+	braced = ZettelEntry("cms2012a", "article", OrderedDict{String, String}("author" => "{CMS}", "title" => "T", "year" => "2012"))
+	@test Zettel._alphaLabel(braced, "cms2012a") == "CMS12"
+
+	mktempdir() do dir
+		libPath = joinpath(dir, "library.json")
+		writeJsonLibrary(ZettelLibrary([entry]), libPath)
+		auxPath = joinpath(dir, "paper.aux")
+		write(auxPath, "\\relax\n\\citation{muller2021a}\n\\bibdata{library}\n\\bibstyle{alpha}\n")
+		bblPath = joinpath(dir, "paper.bbl")
+		writeBblFromAux(auxPath; outputPath = bblPath)
+		@test occursin("\\bibitem[Mül21]{muller2021a}", read(bblPath, String))
+	end
+end
+
+
+# ----------------------------------------------------------------------------------------------- #

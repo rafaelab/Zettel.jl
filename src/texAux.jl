@@ -221,9 +221,8 @@ function writeBblFromAux(auxPath::AbstractString; libraryFiles = nothing, output
 	lib = _loadLibraries(libFiles)
 	styleName = _resolveStyleName(style, aux.bibstyle)
 
-	keys = aux.citeAll ? collect(keys(lib)) : aux.citations
-	keys = _uniquePreserve(keys)
-	totalCount = length(keys)
+	citedKeys = _uniquePreserve(aux.citeAll ? collect(keys(lib)) : aux.citations)
+	totalCount = length(citedKeys)
 	@info "Preparing .bbl output" auxPath styleName citations = totalCount libraries = length(libFiles)
 
 	used = String[]
@@ -232,7 +231,7 @@ function writeBblFromAux(auxPath::AbstractString; libraryFiles = nothing, output
 	sizehint!(used, totalCount)
 	sizehint!(absent, totalCount)
 	sizehint!(entries, totalCount)
-	for (index, key) ∈ enumerate(keys)
+	for (index, key) ∈ enumerate(citedKeys)
 		if haskey(lib, key)
 			push!(entries, lib[key])
 			push!(used, key)
@@ -244,7 +243,7 @@ function writeBblFromAux(auxPath::AbstractString; libraryFiles = nothing, output
 	end
 
 	outPath = isnothing(outputPath) ? _defaultBblPath(auxPath) : outputPath
-	write(outPath, _renderBbl(keys, entries; style = styleName))
+	write(outPath, _renderBbl(citedKeys, entries; style = styleName))
 	@info "Wrote .bbl file" outputPath = outPath rendered = length(used) missing = length(absent)
 
 	return (outputPath = outPath, absent = absent, usedKeys = used)
@@ -410,6 +409,7 @@ end
 	_renderBbl(keys, entries; style = "plain")
 
 Render the `.bbl` document text for the given keys and corresponding entries using the provided style specification.
+Each formatted entry is passed through [`encodeTex`](@ref), as the BibTeX writer does, because the `.bbl` is read by LaTeX while field values are stored as UTF-8 with a plain `&`.
 
 # Input
 - `keys` [`Vector{String}`]: citation keys in the order they should appear in the `.bbl`.
@@ -433,7 +433,7 @@ function _renderBbl(keys::Vector{String}, entries::Vector{Maybe{ZettelEntry}}; s
 		if isnothing(entry)
 			push!(lines, "Absent entry for $(key).")
 		else
-			push!(lines, _formatEntry(entry; variant = spec.variant))
+			push!(lines, encodeTex(_formatEntry(entry; variant = spec.variant)))
 		end
 		reportProgress("Rendered .bbl entries", index, n)
 	end
@@ -591,16 +591,16 @@ function _alphaLabel(entry::Maybe{ZettelEntry}, key::AbstractString)
 		return key
 	end
 
-	last = _firstAuthorLastName(getAuthors(entry))
+	lastName = _firstAuthorLastName(getAuthors(entry))
 	year = getYear(entry)
-	if isempty(last)
+	if isempty(lastName)
 		return key
 	end
 
-	base = length(last) > 3 ? last[1 : 3] : last
+	# `first`/`last` count characters, not bytes, so names such as "Müller" are cut at a valid index; grouping braces are dropped so a protected name such as "{CMS}" cannot leave an unbalanced "{CM" in `\bibitem[...]`
+	base = first(replace(lastName, r"[{}]" => ""), 3)
 	if ! isempty(year)
-		yy = length(year) ≥ 2 ? year[end - 1 : end] : year
-		return string(base, yy)
+		return string(base, last(year, 2))
 	end
 
 	return base

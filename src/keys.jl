@@ -202,6 +202,50 @@ end
 
 # ----------------------------------------------------------------------------------------------- #
 #
+@doc raw"""
+	forbiddenKeyCharacters
+
+Characters that may not appear in a citation key given explicitly by the user (`--forceKey`).
+They either break the BibTeX entry syntax (whitespace, `,`, `{`, `}`, `(`, `)`, `"`, `#`, `=`) or the `\cite{...}` / `\citation{...}` round trip through LaTeX (`%`, `\`, `~`).
+"""
+const forbiddenKeyCharacters = r"[\s{}(),\"#%\\=~]"
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@doc """
+	checkForcedKey(key)
+
+Validate a citation key given explicitly by the user, as with the CLI option `--forceKey`.
+Unlike [`validGeneratedKeyPattern`](@ref), the key is not required to follow the generated `surnameYYYYx` pattern: any non-empty key is accepted, preserving case, provided it contains none of the [`forbiddenKeyCharacters`](@ref).
+Surrounding whitespace is removed.
+
+# Input
+- `key` [`AbstractString`]: the requested citation key.
+
+# Output
+- `String`: the key, without surrounding whitespace.
+
+# Exceptions
+- `ArgumentError` if the key is empty or contains a forbidden character.
+
+# Example
+```julia
+checkForcedKey("myKey22026a") # "myKey22026a"
+checkForcedKey("my key") # throws ArgumentError
+```
+"""
+function checkForcedKey(key::AbstractString)
+	text = String(strip(key))
+	isempty(text) && throw(ArgumentError("The forced citation key is empty."))
+	m = match(forbiddenKeyCharacters, text)
+	isnothing(m) || throw(ArgumentError("The forced citation key '$(text)' contains the character $(repr(m.match)), which is not allowed in a BibTeX key."))
+	return text
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
 @doc """
 	shouldUseCollaborationForGeneratedKey(fields)
 
