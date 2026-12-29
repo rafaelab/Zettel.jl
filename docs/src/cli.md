@@ -130,10 +130,14 @@ Output format:
 "The title"
 F. Author, S. Author, ...
 Journal, year, volume, number
-arXiv:XXXXXXXX
 doi: XXXXXXX
+arXiv:XXXXXXXX
 bibkey: author20XXa
 ```
+
+Books, book chapters, collection contributions, and proceedings papers show the publisher in place of the journal when available.
+For `InBook`, `InCollection`, and `InProceedings`, a distinct `booktitle` appears after the authors as `In: <booktitle>`.
+The arXiv identifier comes from `eprint` and appears even when the DOI is absent.
 
 Collaboration behaviour:
 - if `collaboration` is set, the collaboration name is printed instead of the author list;
