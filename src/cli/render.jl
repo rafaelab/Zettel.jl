@@ -23,9 +23,9 @@ Render one entry in compact human-readable form:
 ```
 "The title"
 F. Author, S. Author, ...
-Journal year, volume number
-arXiv:XXXXXXXX
+Journal, year, volume, number
 doi: XXXXXXX
+arXiv:XXXXXXXX
 bibkey: author20XXa
 ```
 """
@@ -42,19 +42,29 @@ function renderQueriedEntry(entry::ZettelEntry)
 		push!(lines, authorsLine)
 	end
 
-	journalLine = renderQueryVenue(entry)
-	if ! isempty(journalLine)
-		push!(lines, journalLine)
+	entryType = lowercase(getType(entry))
+	isContribution = entryType in ("inbook", "incollection", "inproceedings")
+	if isContribution
+		bookTitle = _queryFieldText(getBookTitle(entry))
+		if ! isempty(bookTitle) && bookTitle != title
+			push!(lines, "In: $(bookTitle)")
+		end
 	end
 
-	arxivId = queryArxivId(entry)
-	if ! isempty(arxivId)
-		push!(lines, "arXiv:$(arxivId)")
+	venue = entryType == "book" || isContribution ? getPublisher(entry) : getJournal(entry)
+	venueLine = renderQueryVenue(entry, venue)
+	if ! isempty(venueLine)
+		push!(lines, venueLine)
 	end
 
 	doi = _queryFieldText(getDOI(entry))
 	if ! isempty(doi)
 		push!(lines, "doi: $(doi)")
+	end
+
+	arxivId = queryArxivId(entry)
+	if ! isempty(arxivId)
+		push!(lines, "arXiv:$(arxivId)")
 	end
 
 	push!(lines, "bibkey: $(entry.key)")
@@ -102,19 +112,19 @@ end
 # ----------------------------------------------------------------------------------------------- #
 #
 @doc """
-	renderQueryVenue(entry::ZettelEntry)
+	renderQueryVenue(entry::ZettelEntry, venue::AbstractString)
 
-Render the journal/year/volume/number line for query output.
+Combine the journal or publisher with the available year, volume, and number.
 """
-function renderQueryVenue(entry::ZettelEntry)
-	journal = _queryFieldText(getJournal(entry))
+function renderQueryVenue(entry::ZettelEntry, venue::AbstractString)
+	venueName = _queryFieldText(venue)
 	year = _queryFieldText(getYear(entry))
 	volume = _queryFieldText(getVolume(entry))
 	number = _queryFieldText(getNumber(entry))
 
 	parts = String[]
-	if ! isempty(journal)
-		push!(parts, journal)
+	if ! isempty(venueName)
+		push!(parts, venueName)
 	end
 	if ! isempty(year)
 		push!(parts, year)
