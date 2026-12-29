@@ -4,7 +4,7 @@ root = true
 trim_trailing_whitespace = true
 charset = utf-8
 
-[*.{py,jl}]
+[*.{py, jl, pl}]
 indent_style = tab
 indent_size = 4
 
@@ -12,13 +12,13 @@ indent_size = 4
 indent_style = tab
 indent_size = 4
 
-[*.json]
+[*.{json, jsonl}]
 indent_style = tab
 indent_size = 4
 insert_final_newline = true
 
-[*.{yml,yaml}]
-indent_size = 2
+[*.{yml, yaml}]
+indent_size = 4
 indent_style = space
 
 [*.md]
