@@ -8,7 +8,9 @@ docs/build
 docs/Manifest.toml
 bin/zettel
 lib/
+data/
 examples/tmp/*
+cli/.CondaPkg/
 cli/Manifest.toml
 .claude/
 .CondaPkg/
