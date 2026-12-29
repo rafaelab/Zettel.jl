@@ -3,15 +3,18 @@
 
 
 ---
-## current
+## 2.6.7 — 2026-12-29
 
 ### CLI
 - `--query` now shows the publisher for `Book`, `InBook`, `InCollection`, and `InProceedings` entries when available.
 - `InBook`, `InCollection`, and `InProceedings` entries also show `In: <booktitle>` when the book title differs from the contribution title.
 - The arXiv identifier now follows the DOI and still appears when the DOI is absent.
 
+### Workflows
+- Add workflow to automatically create releases.
+
 ---
-## 2.6.6 — 2026-02-24
+## 2.6.6 — 2026-12-24
 
 ### TeX escaping
 - Fixed `\\&` in BibTeX output, which LaTeX reads as a line break followed by an alignment tab ("Misplaced alignment tab character &"). Since 2.6.4 `encodeTex` escaped every `&`, including one already written as `\&`, so a JSON or YAML value in TeX style (`A\&A`, written by hand or by versions before 2.6.4) became `A\\&A` on conversion to BibTeX. `encodeTex` now leaves an `&` preceded by an odd number of backslashes as it is, which makes it idempotent on ampersands; after an even number (`\\&`, a line break) the `&` is still escaped.
