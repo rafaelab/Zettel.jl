@@ -59,8 +59,7 @@ end
 		@test occursin("\"A Sample Entry\"", regularText)
 		@test occursin("J. Doe, J. Roe", regularText)
 		@test occursin("Journal of Testing, 2024, 12, 3", regularText)
-		@test occursin("arXiv:2401.01234", regularText)
-		@test occursin("doi: 10.1000/example", regularText)
+		@test occursin("doi: 10.1000/example\narXiv:2401.01234\n", regularText)
 		@test occursin("bibkey: doe2024a", regularText)
 
 		collaborationOutput = IOBuffer()
@@ -76,4 +75,28 @@ end
 		onbehalfText = String(take!(onbehalfOutput))
 		@test occursin("J. Doe et al. for LIGO Scientific Collaboration", onbehalfText)
 	end
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "CLI query venues and identifiers" begin
+	fields = OrderedDict("title" => "A Study", "author" => "Doe, Jane", "booktitle" => "{Collected Studies}", "publisher" => "Example Press", "year" => "2026", "isbn" => "unused", "issn" => "unused")
+	header = "\"A Study\"\nJ. Doe\n"
+	footer = "Example Press, 2026\nbibkey: study\n"
+	@test Zettel.renderQueriedEntry(ZettelEntry("study", "Book", fields)) == header * footer
+	for entryType in ("InBook", "incollection", "InProceedings")
+		@test Zettel.renderQueriedEntry(ZettelEntry("study", entryType, fields)) == header * "In: Collected Studies\n" * footer
+	end
+
+	fields["booktitle"] = "{A Study}"
+	@test Zettel.renderQueriedEntry(ZettelEntry("study", "inbook", fields)) == header * footer
+	delete!(fields, "booktitle")
+	delete!(fields, "publisher")
+	@test Zettel.renderQueriedEntry(ZettelEntry("study", "incollection", fields)) == header * "2026\nbibkey: study\n"
+
+	fields["publisher"] = "Example Press"
+	fields["journal"] = "Example Journal"
+	fields["eprint"] = "arXiv:2601.01234"
+	@test Zettel.renderQueriedEntry(ZettelEntry("study", "article", fields)) == header * "Example Journal, 2026\narXiv:2601.01234\nbibkey: study\n"
 end
