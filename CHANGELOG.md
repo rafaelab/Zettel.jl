@@ -3,6 +3,14 @@
 
 
 ---
+## current
+
+### CLI
+- `--query` now shows the publisher for `Book`, `InBook`, `InCollection`, and `InProceedings` entries when available.
+- `InBook`, `InCollection`, and `InProceedings` entries also show `In: <booktitle>` when the book title differs from the contribution title.
+- The arXiv identifier now follows the DOI and still appears when the DOI is absent.
+
+---
 ## 2.6.6 — 2026-02-24
 
 ### TeX escaping
