@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -17,8 +17,10 @@ jobs:
   release:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # creates the tag and the release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -47,6 +49,9 @@ jobs:
           elif existing_tag.returncode != 2:
               raise RuntimeError(existing_tag.stderr or "Could not check remote tags")
           else:
+              if not Path("Artifacts.toml").is_file():
+                  raise FileNotFoundError("Artifacts.toml is missing; run tools/updateArtifacts.jl before releasing")
+
               lines = Path("CHANGELOG.md").read_text().splitlines()
               heading = re.compile(rf"^##\s+v?{re.escape(version)}(?:\s|$)")
               start = next((i for i, line in enumerate(lines) if heading.match(line)), None)

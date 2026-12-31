@@ -1,118 +1,78 @@
-#!/usr/bin/env julia
+# Add one BibTeX entry, read from standard input, to a JSON library, under a generated key.
+# The input ends at its end or at a line with only `;;`.
+# Run from the root of the repository: julia --project=. examples/example-addBibtexToJsonLibrary.jl [library.json [fileDirectory]] < entry.bib
+# Without arguments, a copy of the sample library in `examples/tmp/` is used.
 
-using Printf
 using Zettel
 
 
-function usage()
-	println("Usage: julia --project=. examples/addBibEntryJson.jl <libraryPath> [fileDir]")
-	println("")
-	println("Paste one BibTeX entry below and end input with a line containing only ';;'.")
-	println("The script updates a JSON library in place, applies entry fixes, and keeps key order.")
+const sissaJournals = ("Journal of Cosmology and Astroparticle Physics", "Journal of High Energy Physics")
+
+
+function readPastedText(io::IO)
+	lines = Iterators.takewhile(line -> strip(line) ≠ ";;", eachline(io))
+	return join(lines, "\n")
 end
 
 
-function extractPastedBibtex()
-	buffer = IOBuffer()
-	for line ∈ eachline(stdin)
-		if strip(line) == ";;"
-			break
-		end
-		println(buffer, line)
+# the journals of SISSA give the volume as the number
+function fixSissaVolume!(entry::ZettelEntry)
+	if getJournal(entry) ∈ sissaJournals && hasField(entry, "number")
+		entry.fields["volume"] = entry.fields["number"]
 	end
-
-	text = String(take!(buffer))
-	if isempty(strip(text))
-		throw(ArgumentError("No BibTeX entry received."))
-	end
-
-	return text
+	return entry
 end
 
 
-function readSingleBibtexEntry(text::AbstractString)
-	return mktempdir() do dir
-		path = joinpath(dir, "entry.bib")
-		write(path, text)
-		lib = readBibtexLibrary(path)
-		if length(lib) != 1
-			throw(ArgumentError("Expected exactly one BibTeX entry."))
-		end
-		return first(values(lib))
-	end
-end
-
-
-function fixSISSAJournals!(entry::ZettelEntry)
-	sissaJournals = (
-		"Journal of Cosmology and Astroparticle Physics",
-		"Journal of High Energy Physics",
-	)
-	if entry.entryType == "article" && haskey(entry.fields, "journal") && haskey(entry.fields, "number")
-		if strip(entry.fields["journal"]) ∈ sissaJournals
-			entry.fields["volume"] = entry.fields["number"]
+# look for `files/<first letter>/<key>.pdf` (or `.djvu`)
+function attachFile!(entry::ZettelEntry, fileDirectory::AbstractString)
+	for (extension, kind) ∈ (("pdf", "PDF"), ("djvu", "djvu"))
+		path = joinpath("files", string(first(entry.key)), "$(entry.key).$(extension)")
+		if isfile(joinpath(fileDirectory, path))
+			entry.fields["file"] = ":$(path):$(kind)"
+			return entry
 		end
 	end
 	return entry
 end
 
 
-function attachFile!(entry::ZettelEntry, libraryFolder::Union{Nothing, AbstractString}; warningsEnabled::Bool = false)
-	if isnothing(libraryFolder)
-		libraryFolder = "."
+function addEntry!(library::ZettelLibrary, text::AbstractString, fileDirectory::AbstractString)
+	pasted = entryFromString(text, BibtexFormat())
+	tidy = normaliseLibrary(ZettelLibrary([pasted]))
+	named = generateKeys(tidy; scope = :all, reserved = collect(keys(library))).library
+	entry = first(named)
+	haskey(library, entry.key) && throw(ArgumentError("The key $(entry.key) is already in the library."))
+
+	candidates = ZettelLibrary([collect(values(library)); entry])
+	for group ∈ findDuplicates(candidates)
+		entry.key ∈ group.keys && throw(ArgumentError("The entry seems to be in the library already: $(join(group.keys, ", "))."))
 	end
 
-	if hasField(entry, "file")
-		if ! occursin(entry.key, entry.fields["file"]) && warningsEnabled
-			@warn string(
-				"Possible mismatch between entry key and associated file for entry with key: $(entry.key)\n",
-				"  . key: $(entry.key)\n",
-				"  . file: ", entry.fields["file"], "\n"
-			)
-		end
+	fixSissaVolume!(entry)
+	attachFile!(entry, fileDirectory)
+	push!(library, entry)
+	return entry.key
+end
+
+
+function main(arguments::Vector{String})
+	if isempty(arguments)
+		libraryPath = joinpath(@__DIR__, "tmp", "library.json")
+		mkpath(dirname(libraryPath))
+		cp(joinpath(@__DIR__, "data", "references.json"), libraryPath; force = true)
 	else
-		fileName = @sprintf("%s/files/%s/%s", libraryFolder, entry.key[1], entry.key)
-		if isfile(fileName * ".pdf")
-			fn = joinpath(libraryFolder, @sprintf(":%s.pdf:PDF", fileName))
-			entry.fields["file"] = replace(fn, "$libraryFolder/" => "")
-		elseif isfile(fileName * ".djvu")
-			fn = joinpath(libraryFolder, @sprintf(":%s.djvu:djvu", fileName))
-			entry.fields["file"] = replace(fn, "$libraryFolder/" => "")
-		end
+		libraryPath = arguments[1]
 	end
+	fileDirectory = length(arguments) ≥ 2 ? arguments[2] : dirname(libraryPath)
 
-	return entry
+	library = loadLibrary(libraryPath)
+	key = addEntry!(library, readPastedText(stdin), fileDirectory)
+	saveLibrary(library, libraryPath)
+	println("Added $(key) to $(libraryPath).")
+
+	return nothing
 end
 
 
-function main(args::Vector{String})
-	if isempty(args) || any(arg -> arg ∈ ("-h", "--help"), args)
-		usage()
-		return 0
-	end
-
-	libraryPath = args[1]
-	fileDir = length(args) ≥ 2 ? args[2] : nothing
-
-	if ! isfile(libraryPath)
-		throw(ArgumentError("Library file not found: $(libraryPath)"))
-	end
-
-	entryText = extractPastedBibtex()
-	entry = readSingleBibtexEntry(entryText)
-	fixSISSAJournals!(entry)
-	attachFile!(entry, fileDir)
-	bibtexText = entryToString(entry, BibtexFormat())
-	output = IOBuffer()
-	code = zettelCLI(; args = ["paste", "--to", "json", "--library", libraryPath], input = IOBuffer(bibtexText), output = output)
-	inserted = readJsonString(String(take!(output)))
-	newKey = only(keys(inserted))
-	println("Inserted key: $(newKey)")
-
-	return code
-end
-
-
-if abspath(PROGRAM_FILE) == @__FILE__
-	exit(main(copy(ARGS)))
-end
+main(ARGS)

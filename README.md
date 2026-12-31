@@ -5,18 +5,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![codecov](https://codecov.io/gh/rafaelab/Zettel.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/rafaelab/Zettel.jl)
 
-`Zettel.jl` is a bibliography manager for Julia centred on BibTeX, JSON, and YAML workflows.
-It provides a Julia API and a command-line interface for converting libraries, fetching DOI metadata, maintaining bibliography files, and generating `.bbl` output for LaTeX.
-
-## Features
-
-- Read and write bibliography libraries in BibTeX, JSON, YAML.
-- Convert between supported formats from the Julia API or the CLI.
-- Fetch metadata from DOI providers, with Crossref and DataCite support.
-- Query one entry from a library by citation key.
-- Read one BibTeX entry from standard input and print or store it in another format.
-- Maintain working libraries with backup creation and citation-key handling.
-- Extract cited entries from an existing `.bbl` into a smaller output library.
+`Zettel.jl` reads, writes, and edits bibliographies in BibTeX, JSON, JSON Lines, and YAML.
+It is a Julia interface to the Rust library of [zettel](https://github.com/rafaelab/zettel): the package holds the data types and the files, and Rust does the parsing, writing, searching, sorting, and the rest.
 
 ## Installation
 
@@ -25,24 +15,44 @@ using Pkg
 Pkg.add(url = "https://github.com/rafaelab/Zettel.jl")
 ```
 
-BibTeX parsing and writing rely on [Pybtex.jl](https://github.com/rafaelab/pybtex.jl), which uses Python's `pybtex` package through `PythonCall.jl`.
-A typical setup is:
+You need Julia 1.12, and neither Rust nor Python: `Pkg` downloads the compiled library for macOS and Linux (x86-64 and ARM64) or Windows (x86-64).
 
-```bash
-python3 -m pip install --user pybtex
+## Example
+
+```julia
+using Zettel
+
+write("refs.bib", """
+@article{einstein1905a,
+	author = {Albert Einstein},
+	title = {Zur Elektrodynamik bewegter Körper},
+	journal = {Annalen der Physik},
+	year = {1905}
+}
+""")
+
+lib = loadLibrary("refs.bib")
+for entry ∈ searchEntries(lib; text = "korper")
+	println(entry.key, ": ", getTitle(entry))
+end
+
+saveLibrary(lib, "refs.json")
 ```
+
+```text
+einstein1905a: Zur Elektrodynamik bewegter Körper
+```
+
+## The command line
+
+Zettel.jl 3.0 has no command line.
+It is now the `zettel` program of the [Rust repository](https://github.com/rafaelab/zettel).
+If you have scripts written for Zettel.jl 2.x, see the [migration guide](https://rafaelab.github.io/Zettel.jl/dev/migration/).
 
 ## Documentation
 
-The full documentation is available at <https://rafaelab.github.io/Zettel.jl/>.
-
-- The CLI guide explains each command and its options.
-- The examples page shows which command to use for which task.
-- The API reference documents the exported Julia interface.
-
-## Repository examples
-
-Runnable scripts are available in `examples/` for common workflows such as conversion, DOI lookup, library updates, and LaTeX integration.
+The [documentation](https://rafaelab.github.io/Zettel.jl/dev/) has first steps, one example per task, the migration guide, and the reference.
+Runnable scripts are in `examples/`.
 
 ## License
 

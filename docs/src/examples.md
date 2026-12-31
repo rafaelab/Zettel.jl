@@ -1,235 +1,258 @@
 # Examples
 
-This page explains `zettel` commands for each type of job.
-The examples are based on the runnable scripts in `examples/`, so each workflow here has a corresponding concrete reference in the repository.
+The blocks on this page are one session: run them in order, in an empty directory.
 
-All example scripts read fixtures from `examples/data/` and write generated files to `examples/tmp/`.
+## Load and save
 
-## Before you start
+```julia
+using Zettel
 
-During development inside this repository, the safest invocation is:
+write("works.bib", """
+@article{Einstein:1905,
+	author = {Albert Einstein},
+	title = {Zur Elektrodynamik bewegter Körper},
+	journal = {Annalen der Physik},
+	month = jan,
+	year = {1905},
+	volume = {322},
+	pages = {891--921},
+	doi = {10.1002/andp.19053221004}
+}
 
-```bash
-julia --project=. -e 'using Zettel; exit(Zettel.zettelCLI(; args = ARGS))' -- --help
+@article{friedmann1922a,
+	author = {Friedmann, A.},
+	title = {Über die Krümmung des Raumes},
+	journal = {Zeitschrift für Physik},
+	year = {1922},
+	volume = {10},
+	pages = {377--386},
+	doi = {10.1007/BF01332580}
+}
+""")
+
+lib = loadLibrary("works.bib")
+saveLibrary(lib, "works.yml")
+print(read("works.yml", String))
 ```
 
-If you have already built the CLI executable, you can use the wrapper instead:
-
-```bash
-zettel --help
+```text
+- key: "Einstein:1905"
+  type: "article"
+  fields:
+    author:
+    - "Einstein, Albert"
+    title: "Zur Elektrodynamik bewegter Körper"
+    journal: "Annalen der Physik"
+    month: "jan"
+    year: "1905"
+    volume: "322"
+    pages: "891–921"
+    doi: "10.1002/andp.19053221004"
+- key: "friedmann1922a"
+  type: "article"
+  fields:
+    author:
+    - "Friedmann, A."
+    title: "Über die Krümmung des Raumes"
+    journal: "Zeitschrift für Physik"
+    year: "1922"
+    volume: "10"
+    pages: "377–386"
+    doi: "10.1007/BF01332580"
 ```
 
-General prerequisites:
+[`readBibliography`](@ref) and [`writeBibliography`](@ref) do the same with the format given explicitly, and [`readEntry`](@ref) reads a file that holds exactly one entry.
+To read one entry out of a large file, use [`findEntryByKey`](@ref).
 
-- Julia must be available.
-- `pybtex` must be available through the Python environment used by `PythonCall.jl` for BibTeX operations.
-- `pdflatex` is needed for the LaTeX `.aux` workflows.
-- Network access is needed for DOI lookups.
-
-## Which command should I use?
-
-Use this quick guide first, then see the worked examples below.
-
-| Task | Command to use | When it is the right choice |
-| --- | --- | --- |
-| Convert one bibliography file to another when the extensions already say enough | `zettel <input> <output>` | The simplest file-to-file conversion |
-| Convert when you want to state formats explicitly | `zettel convert <input> <output> --to <fmt>` | Clearer scripts, or inputs with ambiguous extensions |
-| Convert a pasted BibTeX entry from standard input | `zettel paste --to <fmt>` | One-off conversion without editing a library |
-| Add a pasted BibTeX entry to an existing library | `zettel paste --library <file>` | Quick append with minimal ceremony |
-| Update a maintained library with backups and key handling | `zettel libupdate --library <file>` | Curated library maintenance rather than a simple append |
-| Fetch one entry from a DOI | `zettel doi <doi> ...` | Pull metadata from Crossref or DataCite |
-| Extract cited entries from a `.bbl` file into a smaller library | `zettel bbl <bblfile> <library> <output>` | Produce a subset library containing only cited entries |
-| Generate a `.bbl` file from a LaTeX `.aux` file | `zettel <auxfile> [options]` | Replace a simple `bibtex` step in a LaTeX workflow |
-| Inspect one key in a library | `zettel --query <bibkey> --library <file>` | Quick human-readable lookup |
-
-## Conversion workflows
-
-### Convert one library file to another
-
-If your input and output filenames already make the formats obvious, use the shortest form:
-
-```bash
-zettel references.bib references.json
-zettel references.bib references.yml
-zettel references.json references.bib
+```julia
+println(findEntryByKey("works.yml", "friedmann1922a"))
 ```
 
-Choose this when you simply want to move between BibTeX, JSON, and YAML and the file extensions are already correct.
-
-This is the pattern used by:
-
-- `examples/cli-bib2json.sh`
-- `examples/cli-bib2yaml.sh`
-
-### Convert with an explicit command
-
-If you want the command line to explain itself more clearly, use `convert`:
-
-```bash
-zettel convert references.yml references.bib --to bib
-zettel convert references.bib references.yml --to yaml
+```text
+ZettelEntry [article] friedmann1922a
+  title: Über die Krümmung des Raumes
+  author: Friedmann, A.
+  year: 1922
 ```
 
-This is the better choice when:
+## Convert
 
-- you are writing scripts for other people to read;
-- the output format should be obvious even at a glance;
-- the file extension is unusual and you need `--from`.
+[`convertBibliography`](@ref) converts the file itself, so that what a library cannot hold survives where the new format can hold it.
+The formats follow from the extensions.
 
-For example:
-
-```bash
-zettel convert input.data output.yml --from json --to yaml
+```julia
+convertBibliography("works.bib", "works.jsonl")
+print(read("works.jsonl", String))
 ```
 
-This is the pattern used by:
-
-- `examples/cli-convert.sh`
-- `examples/cli-convert_simple.sh`
-
-### Convert one pasted BibTeX entry without touching a library
-
-If the input is not a file but a single BibTeX entry on standard input, use `paste`:
-
-```bash
-pbpaste | zettel paste --to yaml
-pbpaste | zettel paste --to json
+```text
+{"key":"Einstein:1905","type":"article","fields":{"author":["Einstein, Albert"],"title":"Zur Elektrodynamik bewegter Körper","journal":"Annalen der Physik","month":"jan","year":"1905","volume":"322","pages":"891–921","doi":"10.1002/andp.19053221004"}}
+{"key":"friedmann1922a","type":"article","fields":{"author":["Friedmann, A."],"title":"Über die Krümmung des Raumes","journal":"Zeitschrift für Physik","year":"1922","volume":"10","pages":"377–386","doi":"10.1007/BF01332580"}}
 ```
 
-Choose this when you want a quick format conversion for one entry and do not want to update a library file.
+Conversion is strict: if information would be lost, it fails, unless `allowLoss` accepts the loss.
 
-This is the pattern used by:
+```julia
+write("preamble.bib", "@preamble{\"A preamble\"}\n@misc{a, year = 1905}\n")
 
-- `examples/cli-paste_conversion.sh`
-
-## Library-maintenance workflows
-
-### Append one pasted entry to a library
-
-If you already have a library file and want to add one entry from standard input, `paste` can do both jobs at once:
-
-```bash
-pbpaste | zettel paste --to json --library references.json
-pbpaste | zettel paste --library references.yml
+try
+	convertBibliography("preamble.bib", "preamble.json")
+catch exception
+	showerror(stdout, exception)
+end
+println()
+convertBibliography("preamble.bib", "preamble.json"; allowLoss = ["convert.lossPreambles"])
 ```
 
-Choose this when you want a lightweight append operation with deterministic key generation.
-
-This is the pattern used by:
-
-- `examples/cli-append_library.sh`
-
-### Update a curated library with backups and maintenance checks
-
-If your goal is not merely to append, but to maintain a library carefully, use `libupdate`:
-
-```bash
-pbpaste | zettel libupdate --library references.bib
-pbpaste | zettel libupdate --library references.yml
-pbpaste | zettel libupdate --library references.json --fileDir ./files
+```text
+ErrorZettelOperation: the operation "render" failed with status 3.
+  convert.lossPreambles: Zettel.jl files cannot hold `@preamble`
+┌ Warning: The bibliography was processed with remarks:
+│ convert.lossPreambles: Zettel.jl files cannot hold `@preamble`
+└ @ Zettel …/src/bindings.jl:331
 ```
 
-Choose `libupdate` instead of `paste --library` when you want the CLI to help with maintenance tasks beyond key generation, such as:
+## Search and sort
 
-- creating a timestamped backup;
-- inserting the entry in sorted order;
-- checking for likely duplicates;
-- looking for nearby attachment files.
+Case and diacritics are ignored unless `caseSensitive = true`.
 
-This is the pattern used by:
-
-- `examples/zettelLibUpdate.sh`
-- `examples/zettelLibUpdateYaml.sh`
-
-## DOI workflows
-
-### Fetch one DOI entry from a metadata source
-
-Use `doi` when the entry should be created from a DOI rather than from BibTeX input:
-
-```bash
-zettel doi 10.1038/nphys1170 --source crossref --mailto you@example.org --to yaml
-zettel doi 10.5281/zenodo.2553894 --source datacite --to json --output entry.json
+```julia
+println(getKey.(searchEntries(lib; text = "krummung")))
+println(getKey.(filterByField(lib, "author", "Albert Einstein"; exact = true)))
+println(getKey.(searchEntries(lib; entryType = "book")))
+println(collect(keys(sort(lib; by = "year", rev = true))))
 ```
 
-Choose this when:
-
-- the publication already has a DOI;
-- you want metadata from Crossref or DataCite;
-- you want the result directly as BibTeX, JSON, or YAML.
-
-For Crossref, `--mailto` is strongly recommended for polite access.
-
-This is the pattern used by:
-
-- `examples/cli-fetch_doi.sh`
-- `examples/cli-fetch_doi_sources.sh`
-
-## LaTeX-oriented workflows
-
-### Extract only the cited entries from an existing `.bbl`
-
-Use `bbl` when you already have a `.bbl` file and want a smaller library containing only the cited entries:
-
-```bash
-zettel bbl paper.bbl references.bib used.bib
-zettel bbl paper.bbl references.yml used.json
+```text
+["friedmann1922a"]
+["Einstein:1905"]
+String[]
+["friedmann1922a", "Einstein:1905"]
 ```
 
-Choose this when the `.bbl` file already exists and your task is to derive a subset library from it.
+## Validate and normalise
 
-This is the pattern used by:
+[`validateLibrary`](@ref) takes a library or a file name.
+Warnings alone leave it valid.
 
-- `examples/cli-bbl2bib.sh`
-
-### Generate a `.bbl` file from a LaTeX `.aux`
-
-Pass the `.aux` file itself when you want `zettel` to produce the bibliography output used by LaTeX:
-
-```bash
-zettel paper.aux --library references.json --output paper.bbl --style plain
-zettel paper.aux --library references.yml --style alpha
+```julia
+valid, diagnostics = validateLibrary(ZettelLibrary([ZettelEntry("incomplete", "article")]))
+println(valid)
+foreach(println, diagnostics)
 ```
 
-Choose this when you want `zettel` to stand in for a simple `bibtex` step.
-
-If you omit `--library`, `zettel` tries to resolve the library names from `\bibdata{...}` in the `.aux` file.
-If you omit `--style`, `zettel` tries to read `\bibstyle{...}` from the same file.
-
-This is the pattern used by:
-
-- `examples/cli-tex_aux.sh`
-- `examples/cli-tex_aux_opts.sh`
-
-## Query workflow
-
-### Look up one citation key in a library
-
-Use `--query` when you want a concise human-readable summary for one entry:
-
-```bash
-zettel --query einstein1905a --library references.bib
-zettel --query friedmann1922a --library references.yml
+```text
+true
+validate.missingField: required field author is absent (entry "incomplete")
+validate.missingField: required field title is absent (entry "incomplete")
+validate.missingField: required field journal or journaltitle is absent (entry "incomplete")
+validate.missingField: required field year or date is absent (entry "incomplete")
 ```
 
-Choose this when you want to inspect an existing library quickly without converting or rewriting it.
+[`normaliseLibrary`](@ref) returns a tidied copy: by default, journal macros are expanded, months are written as numbers, and the fields are put in the usual order.
 
-This is the pattern used by:
-
-- `examples/cli-query_bibkey.sh`
-
-## Running the repository examples
-
-From the repository root you can run, for example:
-
-```bash
-bash examples/cli-bib2json.sh
-bash examples/cli-convert.sh
-bash examples/cli-fetch_doi.sh 10.1038/nphys1170
-bash examples/cli-tex_aux_opts.sh
-julia --project=. examples/example-json.jl
-julia --project=. examples/example-yaml.jl
+```julia
+tidy = normaliseLibrary(lib)
+println(getField(lib["Einstein:1905"], "month"), " -> ", getField(tidy["Einstein:1905"], "month"))
 ```
 
-The shell scripts are useful when you want a ready-made CLI template.
-The Julia scripts are better when you want to see the corresponding API usage.
+```text
+jan -> 01
+```
+
+## Merge and remove duplicates
+
+[`mergeLibraries`](@ref) compares keys; [`findDuplicates`](@ref) and [`deduplicateLibrary`](@ref) compare the works.
+
+```julia
+colleague = parseBibliography(BibtexFormat(), """
+@article{einstein-sr,
+	author = {Einstein, A.},
+	title = {Zur Elektrodynamik bewegter Körper},
+	year = {1905},
+	doi = {10.1002/andp.19053221004}
+}
+""")
+
+both = mergeLibraries(lib, colleague).library
+println(findDuplicates(both))
+
+result = deduplicateLibrary(both; policy = :keepFirst)
+println(collect(keys(result.library)))
+println(result.renamed)
+```
+
+```text
+[(keys = ["Einstein:1905", "einstein-sr"], reasons = [:doi])]
+["Einstein:1905", "friedmann1922a"]
+["einstein-sr" => "Einstein:1905"]
+```
+
+The match is a judgement from the data, so look at `result.removed` before you save.
+
+## Citation keys
+
+[`generateKeys`](@ref) makes keys such as `einstein1905a`, and reports what changed, so that you can update your `.tex` files.
+
+```julia
+keyed, renamed = generateKeys(lib)
+println(renamed)
+```
+
+```text
+["Einstein:1905" => "einstein1905a"]
+```
+
+## LaTeX
+
+Given the `.aux` file of a document, [`writeBblFromAux`](@ref) writes its `.bbl`, in place of BibTeX.
+Here the `.aux` file is written by hand; normally, LaTeX writes it.
+Without `libraryFiles`, the names in `\bibdata` are looked for next to the `.aux` file.
+
+```julia
+write("paper.aux", """
+\\citation{friedmann1922a}
+\\citation{Einstein:1905}
+\\bibstyle{unsrt}
+\\bibdata{works}
+""")
+
+result = writeBblFromAux("paper.aux"; libraryFiles = ["works.bib"])
+print(read(result.outputPath, String))
+```
+
+```text
+\begin{thebibliography}{2}
+
+\bibitem{friedmann1922a}
+Friedmann, A.. \"Uber die Kr\"ummung des Raumes. \emph{Zeitschrift f\"ur Physik}, 10:377--386, 1922.
+
+\bibitem{Einstein:1905}
+Einstein, Albert. Zur Elektrodynamik bewegter K\"orper. \emph{Annalen der Physik}, 322:891--921, 1905.
+
+\end{thebibliography}
+```
+
+The reverse direction, from a `.bbl` to a library with only the cited works, is [`writeBibFromBbl`](@ref).
+
+```julia
+println(writeBibFromBbl("paper.bbl", "works.bib", "cited.bib"))
+```
+
+```text
+(present = ["friedmann1922a", "Einstein:1905"], absent = String[])
+```
+
+## Fetch a DOI
+
+This needs the network, and is not run here.
+
+```julia
+# needs the network
+article = fetchFromDoiSource("10.1038/nphys1170")
+dataset = fetchFromDoiSource("10.5281/zenodo.25144429", DataCiteSource())
+```
+
+The default source is Crossref.
+No e-mail address is sent; `userAgent` and `plusToken` are optional keywords (see [`fetchFromDoiSource`](@ref)).
+The data are as registered, so read them before you rely on them, and give the entry a uniform key with [`generateKeys`](@ref) before you add it to a library.
