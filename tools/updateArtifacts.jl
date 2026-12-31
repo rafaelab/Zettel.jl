@@ -10,8 +10,10 @@ using p7zip_jll
 using SHA
 using Tar
 
-using Base.BinaryPlatforms: Platform
-using Pkg.Artifacts: bind_artifact!
+using Base.BinaryPlatforms: 
+	Platform
+using Pkg.Artifacts: 
+	bind_artifact!
 
 
 # ----------------------------------------------------------------------------------------------- #
@@ -23,7 +25,6 @@ Target triples of the release archives, each with the platform that selects it i
 """
 const releaseTargets = [
 	"aarch64-apple-darwin" => Platform("aarch64", "macos"),
-	"x86_64-apple-darwin" => Platform("x86_64", "macos"),
 	"x86_64-unknown-linux-gnu" => Platform("x86_64", "linux"; libc = "glibc"),
 	"aarch64-unknown-linux-gnu" => Platform("aarch64", "linux"; libc = "glibc"),
 	"x86_64-pc-windows-msvc" => Platform("x86_64", "windows"),
