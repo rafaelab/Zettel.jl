@@ -1,7 +1,5 @@
 export
-	ZettelLibrary,
-	loadLibrary,
-	saveLibrary
+	ZettelLibrary
 
 
 # ----------------------------------------------------------------------------------------------- #
@@ -13,6 +11,10 @@ A collection of [`ZettelEntry`](@ref) objects, indexed by their citation keys.
 
 # Fields
 - `entries` [`OrderedDict{String, ZettelEntry}`]: ordered mapping of citation keys to entries
+
+# Constructors
+- `ZettelLibrary()`: an empty library
+- `ZettelLibrary(entries::Vector{ZettelEntry})`: a library with the given entries, in this order; repeated keys throw an `ArgumentError`
 """
 struct ZettelLibrary
 	entries::OrderedDict{String, ZettelEntry}
@@ -24,6 +26,7 @@ ZettelLibrary() = ZettelLibrary(OrderedDict{String, ZettelEntry}())
 ZettelLibrary(entries::Vector{ZettelEntry}) = begin
 	d = OrderedDict{String, ZettelEntry}()
 	for entry ∈ entries
+		haskey(d, entry.key) && throw(ArgumentError("The keys of a library must be unique, but \"$(entry.key)\" is repeated."))
 		d[entry.key] = entry
 	end
 	return ZettelLibrary(d)
@@ -38,6 +41,9 @@ end
 Return the number of entries in a `ZettelLibrary`.
 """
 @inline Base.length(lib::ZettelLibrary) = length(lib.entries)
+
+
+Base.eltype(::Type{ZettelLibrary}) = ZettelEntry
 
 
 @doc """
@@ -112,98 +118,7 @@ Base.iterate(lib::ZettelLibrary, state) = iterate(values(lib.entries), state)
 Print a brief summary of a `ZettelLibrary`.
 """
 Base.show(io::IO, lib::ZettelLibrary) = begin
-	print(io, @sprintf("ZettelLibrary containing %d entries.\n", length(lib)))
-end
-
-
-# ----------------------------------------------------------------------------------------------- #
-#
-@doc """
-	sort(lib)
-
-Return a new [`ZettelLibrary`](@ref) with entries sorted alphabetically by citation key.
-
-# Input
-- `lib` [`ZettelLibrary`]: the library
-
-# Output
-- A new [`ZettelLibrary`](@ref) with entries in ascending key order.
-"""
-function Base.sort(lib::ZettelLibrary)
-	sortedKeys = sort(collect(keys(lib.entries)))
-	d = OrderedDict{String, ZettelEntry}()
-	for k ∈ sortedKeys
-		d[k] = lib.entries[k]
-	end
-	return ZettelLibrary(d)
-end
-
-# ----------------------------------------------------------------------------------------------- #
-#
-@doc """
-    sort!(lib)
-
-Sort a [`ZettelLibrary`](@ref) in-place by citation key in ascending order.
-
-# Input
-- `lib` [`ZettelLibrary`]: the library
-
-# Output
-- The input `lib` with entries reordered alphabetically by key.
-"""
-function Base.sort!(lib::ZettelLibrary)
-	sortedKeys = sort(collect(keys(lib.entries)))
-	entriesBackup = copy(lib.entries)
-	
-	empty!(lib.entries)
-	for k ∈ sortedKeys
-		lib.entries[k] = entriesBackup[k]
-	end
-
-	return lib
-end
-
-
-# ----------------------------------------------------------------------------------------------- #
-#
-@doc """
-	loadLibrary(filename)
-
-Load a [`ZettelLibrary`](@ref) from `filename`, inferring the format from the file extension.
-Supported extensions: `.json`, `.jsonl`, `.yaml`, `.yml`, `.bib`.
-
-# Input
-- `filename` [`AbstractString`]: path to the bibliography file.
-
-# Output
-- A [`ZettelLibrary`](@ref) parsed from `filename`.
-"""
-function loadLibrary(filename::AbstractString)
-	if ! isfile(filename)
-		throw(ArgumentError("File not found: $(filename)"))
-	end
-	return readBibliography(identifyBibliographyFormat(filename), filename)
-end
-
-
-# ----------------------------------------------------------------------------------------------- #
-#
-@doc """
-	saveLibrary(lib, filename)
-
-Save a [`ZettelLibrary`](@ref) to `filename`, inferring the format from the file extension.
-Supported extensions: `.json`, `.jsonl`, `.yaml`, `.yml`, `.bib`.
-
-# Input
-- `lib` [`ZettelLibrary`]: the library to save
-- `filename` [`AbstractString`]: destination file path.
-
-# Output
-- `nothing`.
-"""
-function saveLibrary(lib::ZettelLibrary, filename::AbstractString)
-	writeBibliography(identifyBibliographyFormat(filename), lib, filename)
-	return nothing
+	print(io, "ZettelLibrary containing $(length(lib)) entries.\n")
 end
 
 

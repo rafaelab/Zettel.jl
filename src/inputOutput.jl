@@ -87,7 +87,13 @@ end
 	renderBibliography(format, lib; profile, texAccents, allowLoss)
 
 Write a [`ZettelLibrary`](@ref) as text.
-Lists of names are written with the family name first; put the name of a collaboration in braces (`"{LIGO Scientific Collaboration}"`), or it is taken for that of a person, with a warning.
+Lists of names are written with the family name first.
+A name without a comma is kept whole if it is recognised as that of a collaboration: it has the word "collaboration" or "consortium" (or a plural), it ends in "team", "experiment", "project", or "group" after another word, or all of it (ignoring case, hyphens, and a leading "The") is a collaboration that the library knows, such as `"Telescope Array"`; bare `"Pierre Auger"` is the physicist.
+BibTeX writes such a name in braces, and the `:zettelJl2` profile without them.
+Collaborations that share a plural noun (`"ATLAS and CMS Collaborations"`) are read as one name each; a name takes the noun only if it is recognisably a collaboration.
+So are collaborations separated by commas, if each says that it is one; in a series of two or more, a leading "the" is dropped.
+Capitals are kept as written.
+Put any other name that must not be split, such as that of an institution, in braces (`"{Max Planck Society}"`), or it is taken for that of a person, with a warning.
 
 # Input
 - `format` [`BibliographyFormat`]: format of the text

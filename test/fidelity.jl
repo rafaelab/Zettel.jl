@@ -238,7 +238,8 @@ end
 
 	# 2.x cut these apart, as in "Noble, Barnes and and Smith, John"
 	@test author("{Barnes and Noble} and Smith, John") == "{Barnes and Noble} and Smith, John"
-	@test author("{The Pierre Auger Collaboration} and {CTA Consortium}") == "{The Pierre Auger Collaboration} and {CTA Consortium}"
+	# recognised without braces; those of the first stay, since "The" would be dropped from a series of collaborations
+	@test author("{The Pierre Auger Collaboration} and {CTA Consortium}") == "{The Pierre Auger Collaboration} and CTA Consortium"
 
 	lists = readBibtexFields("@misc{k, collaboration = {{LIGO Scientific Collaboration} and {Virgo Collaboration}}, externalauthor = {Alan Smith and Jones, Beth}}")
 	@test lists["collaboration"] == "LIGO Scientific Collaboration and Virgo Collaboration"  # 2.x kept the braces
@@ -280,16 +281,110 @@ end
 
 # ----------------------------------------------------------------------------------------------- #
 #
-# 2.x wrote a corporate author without braces and read it back unchanged; Rust splits it into "Collaboration, CMS"
-@testset "names: corporate authors of a 2.x JSON library" begin
+# 2.x wrote a corporate author without braces and read it back unchanged
+@testset "names: collaborations of a 2.x JSON library" begin
 	record = """[{"key":"k","type":"article","fields":{"author":["CMS Collaboration"]}}]"""
-	@test_broken occursin("CMS Collaboration", getAuthors(entryFromString(record, JsonFormat())))
+	@test getAuthors(entryFromString(record, JsonFormat())) == "CMS Collaboration"
 
-	# braces keep the name whole through every format
-	lib = parseBibliography(BibtexFormat(), "@misc{k, author = {{CMS Collaboration} and Doe, Jane}}")
-	for format ∈ (BibtexFormat(), JsonFormat(), YamlFormat(), JsonLinesFormat())
-		@test getAuthors(parseBibliography(format, renderBibliography(format, lib))["k"]) == "{CMS Collaboration} and Doe, Jane"
+	# the name is kept whole through every format and profile, and BibTeX braces it
+	lib = parseBibliography(BibtexFormat(), "@misc{k, author = {CMS Collaboration and Doe, Jane}, year = 2012}")
+	@test getAuthors(lib["k"]) == "CMS Collaboration and Doe, Jane"
+	@test occursin("author = {{CMS Collaboration} and Doe, Jane}", renderBibliography(BibtexFormat(), lib))
+	@test getAuthors(parseBibliography(BibtexFormat(), renderBibliography(BibtexFormat(), lib))["k"]) == "CMS Collaboration and Doe, Jane"
+	for format ∈ (JsonFormat(), YamlFormat(), JsonLinesFormat()), profile ∈ (:zettelJl2, :version1)
+		text = renderBibliography(format, lib; profile = profile)
+		@test ! occursin("{CMS", text)
+		@test getAuthors(parseBibliography(format, text)["k"]) == "CMS Collaboration and Doe, Jane"
 	end
+
+	@test generateKeys(lib).renamed == ["k" => "cms2012a"]
+	@test only(searchEntries(lib; text = "CMS Collaboration", field = "author")).key == "k"
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "names: collaborations that share a noun" begin
+	author = names -> readBibtexFields("@misc{k, author = {$(names)}}")["author"]
+
+	@test author("ATLAS and CMS Collaborations") == "ATLAS Collaboration and CMS Collaboration"
+	@test author("the ATLAS, CMS, and LHCb Collaborations") == "ATLAS Collaboration and CMS Collaboration and LHCb Collaboration"
+	@test author("Pierre Auger and Telescope Array Collaborations") == "Pierre Auger Collaboration and Telescope Array Collaboration"
+	@test author("Smith, John and the X Collaborations") == "Smith, John and the X Collaborations"
+	@test author("John Smith and CMS Collaborations") == "Smith, John and CMS Collaborations"
+	@test author("{ATLAS and CMS Collaborations}") == "{ATLAS and CMS Collaborations}"
+
+	lib = parseBibliography(BibtexFormat(), "@misc{k, collaboration = {LIGO Scientific and Virgo Collaborations}, year = 2017}")
+	@test getField(lib["k"], "collaboration") == "LIGO Scientific Collaboration and Virgo Collaboration"
+	@test generateKeys(lib).renamed == ["k" => "ligo2017a"]
+	for format ∈ (BibtexFormat(), JsonFormat(), YamlFormat(), JsonLinesFormat())
+		@test getField(parseBibliography(format, renderBibliography(format, lib))["k"], "collaboration") == "LIGO Scientific Collaboration and Virgo Collaboration"
+	end
+
+	# an entry built by hand keeps its text until the library reads it
+	entry = ZettelEntry("k", "article", OrderedDict("author" => "ATLAS and CMS Collaborations"))
+	@test [name.lastName for name ∈ getPersons(entry)] == ["ATLAS Collaboration", "CMS Collaboration"]
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "names: LIGO, Virgo, and KAGRA" begin
+	three = "LIGO Scientific Collaboration and Virgo Collaboration and KAGRA Collaboration"
+	spellings = (
+		"The LIGO Scientific Collaboration, the Virgo Collaboration, and the KAGRA Collaboration",
+		"LIGO Scientific Collaboration, Virgo Collaboration and KAGRA Collaboration",
+		"LIGO Scientific Collaboration, Virgo Collaboration, KAGRA Collaboration",
+		"The LIGO Scientific Collaboration and the Virgo Collaboration and the KAGRA Collaboration",
+		"LIGO Scientific, Virgo and KAGRA Collaborations",
+		"the LIGO Scientific Collaboration, Virgo, and KAGRA Collaborations",
+	)
+	for spelling ∈ spellings, field ∈ ("author", "collaboration")
+		@test readBibtexFields("@misc{k, $(field) = {$(spelling)}}")[field] == three
+	end
+
+	@test readBibtexFields("@misc{k, author = {The Virgo Collaboration}}")["author"] == "The Virgo Collaboration"
+	@test readBibtexFields("@misc{k, author = {Smith, John and the Virgo Collaboration}}")["author"] == "Smith, John and the Virgo Collaboration"
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "names: capitals of collaborations are kept" begin
+	names = "LIGO Scientific Collaboration and VIRGO Collaboration and LHCb Collaboration and eROSITA Collaboration"
+	lib = parseBibliography(BibtexFormat(), "@misc{k, author = {LIGO Scientific, VIRGO, LHCb and eROSITA Collaborations}, collaboration = {KAGRA Collaboration}, year = 2024}")
+	@test getAuthors(lib["k"]) == names
+	@test getAuthors(normaliseLibrary(lib)["k"]) == names
+	@test getField(normaliseLibrary(lib)["k"], "collaboration") == "KAGRA Collaboration"
+
+	for format ∈ (BibtexFormat(), JsonFormat(), YamlFormat(), JsonLinesFormat()), profile ∈ (:zettelJl2, :version1)
+		entry = parseBibliography(format, renderBibliography(format, lib; profile = profile))["k"]
+		@test getAuthors(entry) == names
+		@test getField(entry, "collaboration") == "KAGRA Collaboration"
+	end
+
+	mktempdir() do directory
+		saveLibrary(lib, joinpath(directory, "library.bib"))
+		aux = joinpath(directory, "paper.aux")
+		write(aux, "\\citation{k}\n\\bibstyle{alpha}\n\\bibdata{library}\n")
+		writeBblFromAux(aux)
+		bbl = read(joinpath(directory, "paper.bbl"), String)
+		@test occursin("{LIGO Scientific Collaboration} and {VIRGO Collaboration} and {LHCb Collaboration} and {eROSITA Collaboration}", bbl)
+	end
+
+	@test generateKeys(lib).renamed == ["k" => "kagra2024a"]
+end
+
+
+# ----------------------------------------------------------------------------------------------- #
+#
+@testset "names: collaborations without braces" begin
+	author = names -> readBibtexFields("@misc{k, author = {$(names)}}")["author"]
+
+	for name ∈ ("The Pierre Auger Collaboration", "for the IceCube Collaboration", "CTA Consortium", "Planck Team", "Telescope Array", "Fermi-LAT")
+		@test author(name) == name
+	end
+	@test author("Virgo Smith and Pierre Auger and Group, Thomas") == "Smith, Virgo and Auger, Pierre and Group, Thomas"
 end
 
 
@@ -420,6 +515,7 @@ end
 		raw"Tibet As$\gamma$ Collaboration" => "tibet", raw"{{Tibet As$\gamma$ Collaboration}}" => "tibet", "Tibet ASγ Collaboration" => "tibet", "Tibet ASgamma Collaboration" => "tibet",
 		"Fermi-LAT Collaboration" => "fermi", "{Fermi-LAT Collaboration}" => "fermi", "FERMI-LAT" => "fermi", "Fermi Large Area Telescope Collaboration" => "fermi",
 		"KASCADE-Grande Collaboration" => "kascadegrande", "{{KASCADE-Grande Collaboration}}" => "kascadegrande", "KASCADE-GRANDE" => "kascadegrande", "KASCADE Grande Collaboration" => "kascadegrande", "KG" => "kascadegrande",
+		"The Pierre Auger Collaboration" => "auger", "for the IceCube Collaboration" => "icecube",
 	]
 	for (collaboration, token) ∈ table
 		lib = ZettelLibrary([ZettelEntry("x", "article", OrderedDict("collaboration" => collaboration, "year" => "2024"))])

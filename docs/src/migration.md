@@ -29,7 +29,8 @@ The types [`ZettelEntry`](@ref), [`ZettelLibrary`](@ref), and `PersonName` are k
 - **Loading changes less.** Months are not rewritten, journal macros such as `\apj` are not expanded, and fields are not reordered. Call [`normaliseLibrary`](@ref) for what 2.x did on loading.
 - **Lists of names are rewritten**, family name first (`"Albert Einstein"` becomes `"Einstein, Albert"`), on reading and by [`normaliseLibrary`](@ref), [`mergeLibraries`](@ref), [`deduplicateLibrary`](@ref), and [`generateKeys`](@ref).
   A collaboration is recognised and kept whole without braces (`LIGO Scientific Collaboration`, `CTA Consortium`, `Telescope Array`); see [`renderBibliography`](@ref) for the rule.
-  Collaborations that share a plural noun are separated: `the ATLAS and CMS Collaborations` becomes `ATLAS Collaboration and CMS Collaboration`.
+  Collaborations that share a plural noun, or are separated by commas, get one name each: `the ATLAS and CMS Collaborations` becomes `ATLAS Collaboration and CMS Collaboration`, and a series loses its leading "the".
+  Capitals are kept as written.
   Put any other name that must not be split in braces (`{Max Planck Society}`), or it is taken for a person and becomes `Society, Max Planck`; do not count on a warning when a file is read.
 - **Braces inside values are kept**, as are empty fields. `\ensuremath` is left as it is.
 - **Names are written family name first**, too, whatever the form in the entry, with a warning for a name that could be read in more than one way.

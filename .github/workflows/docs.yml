@@ -7,7 +7,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,25 +16,16 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      JULIA_CONDAPKG_BACKEND: Null
-      JULIA_PYTHONCALL_EXE: python
+    permissions:
+      contents: write # deploys to gh-pages
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: julia-actions/setup-julia@v2
+      - uses: julia-actions/setup-julia@v3
         with:
           version: "1.12"
 
-      - uses: julia-actions/cache@v2
-
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.14'
-
-      - name: Install Python pybtex
-        run: python -m pip install pybtex
+      - uses: julia-actions/cache@v3
 
       - name: Install dependencies
         run: |

@@ -1,36 +1,30 @@
+@doc """
+	Zettel
+
+Read, write, and edit bibliographies in BibTeX, JSON, JSON Lines, and YAML.
+The package holds the data types and the files; the Rust library `libzettel` does the rest.
+"""
 module Zettel
 
+using Artifacts
 using Downloads
-using HTTP
 using JSON3
-using Logging
+using Libdl
 using OrderedCollections
-using Printf
-using ProgressMeter
-using Pybtex
-using PythonCall
-using YAML
 
 
 include("common.jl")
-include("helpers.jl")
+include("exceptions.jl")
 include("formats.jl")
 include("entry.jl")
-include("library.jl")
-include("encoding.jl")
 include("person.jl")
-include("bibtex.jl")
-include("json.jl")
-include("yaml.jl")
-include("formatIO.jl")
+include("library.jl")
+include("bindings.jl")
+include("serialisation.jl")
+include("inputOutput.jl")
+include("operations.jl")
+include("latex.jl")
 include("dataSources.jl")
-include("extract.jl")
-include("query.jl")
-include("texAux.jl")
-include("styles.jl")
-include("keys.jl")
-include("duplicates.jl")
-include("cli.jl")
 
 
 end

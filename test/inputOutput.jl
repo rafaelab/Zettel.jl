@@ -103,7 +103,8 @@ end
 #
 @testset "warnings and malformed input" begin
 	@test_logs parseBibliography(BibtexFormat(), "@string{x = {y}} @misc{a, note = x}")
-	@test_logs (:warn, r"name\.ambiguous") parseBibliography(JsonFormat(), """[{"key":"a","type":"misc","fields":{"author":["CMS Collaboration"]}}]""")
+	@test_logs (:warn, r"name\.ambiguous") parseBibliography(JsonFormat(), """[{"key":"a","type":"misc","fields":{"author":["Max Planck Society"]}}]""")
+	@test_logs parseBibliography(JsonFormat(), """[{"key":"a","type":"misc","fields":{"author":["CMS Collaboration"]}}]""")
 	@test_logs (:warn, r"loss") parseBibliography(BibtexFormat(), "@preamble{\"x\"} @misc{a}")
 
 	broken = "@article{a, title = {x} year = 2020}\n@misc{b, title = {y}}"

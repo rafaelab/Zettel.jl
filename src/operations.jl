@@ -517,7 +517,7 @@ end
 
 Return the names listed in a field of an entry, as the Rust library parses them.
 The field is read as a list of names, whatever it is called.
-The given names are split at the first space into first and middle name, the last name includes its prefix (`"van der Berg"`), a name in braces (a collaboration) is a last name, and a final `others` is a person with that last name.
+The given names are split at the first space into first and middle name, the last name includes its prefix (`"van der Berg"`), a name in braces or that of a collaboration is a last name, and a final `others` is a person with that last name.
 
 # Input
 - `entry` [`ZettelEntry`]: the entry
