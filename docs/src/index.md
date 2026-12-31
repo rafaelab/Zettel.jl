@@ -1,178 +1,106 @@
 # Zettel.jl
 
-`Zettel.jl` is a lightweight bibliography manager for Julia. It reads and writes BibTeX, JSON, and YAML libraries, fetches DOI metadata, and can generate `.bbl` files directly from LaTeX `.aux` files.
+`Zettel.jl` reads, writes, and edits bibliographies in BibTeX, JSON, JSON Lines, and YAML.
+The bibliographic work (parsing, writing, names, keys, searching, sorting, LaTeX files) is done by the Rust library `libzettel` of [zettel](https://github.com/rafaelab/zettel).
+The package provides the Julia types that hold the data, reads and writes the files, and calls the library.
 
-## Features
+## Installation
 
-- Read and write `.bib`, `.json`, `.yaml`, and `.yml` libraries.
-- Convert between formats with either the Julia API or the CLI.
-- Fetch one bibliographic entry from DOI metadata sources such as Crossref and DataCite.
-- Update an existing library from a pasted BibTeX entry with automatic key generation and backup creation.
-- Generate `.bbl` files from `.aux` files without calling BibTeX.
-
-## Dependency note
-
-BibTeX parsing and writing rely on [Pybtex.jl](https://github.com/rafaelab/pybtex.jl), which in turn uses the Python package `pybtex` through `PythonCall.jl`.
-
-If you use a system Python, a typical setup is:
-
-```bash
-export JULIA_CONDAPKG_BACKEND=Null
-export JULIA_PYTHONCALL_EXE=python
-python -m pip install pybtex
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/rafaelab/Zettel.jl")
 ```
 
-## Quick Start
+You need Julia 1.12.
+`Pkg` downloads the compiled library for macOS and Linux (x86-64 and ARM64, with glibc on Linux) or Windows (x86-64); neither Rust nor Python is needed.
+On other systems, build the library and point to it, as described in [Development](development.md).
 
-### Julia API
+## First steps
+
+A library ([`ZettelLibrary`](@ref)) is an ordered collection of entries ([`ZettelEntry`](@ref)), indexed by their citation keys.
+An entry has a key, a type, and fields, all of them strings.
+
+```julia
+using Zettel
+
+lib = parseBibliography(BibtexFormat(), """
+@article{einstein1905a,
+	author = {Albert Einstein},
+	title = {Zur Elektrodynamik bewegter Körper},
+	journal = {Annalen der Physik},
+	year = {1905}
+}
+""")
+
+entry = lib["einstein1905a"]
+println(entry.entryType, ", ", getYear(entry))
+println(getAuthors(entry))
+println(getPersons(entry))
+```
+
+```text
+article, 1905
+Einstein, Albert
+PersonName[PersonName("Albert", "", "Einstein", "")]
+```
+
+Entries can also be made by hand, and a library can be extended.
 
 ```julia
 using OrderedCollections
-using Zettel
 
-entry = ZettelEntry(
-	"einstein1905a",
-	"article",
-	OrderedDict(
-		"author" => "Einstein, A.",
-		"title" => "Zur Elektrodynamik bewegter Körper",
-		"journal" => "Annalen der Physik",
-		"year" => "1905",
-		"doi" => "10.1002/andp.19053221004",
-	),
-)
+friedmann = ZettelEntry("friedmann1922a", "article", OrderedDict("author" => "Friedmann, A.", "title" => "Über die Krümmung des Raumes", "year" => "1922"))
+push!(lib, friedmann)
 
-lib = ZettelLibrary([entry])
-
-writeJsonLibrary(lib, "references.json")
-writeYamlLibrary(lib, "references.yml")
-writeBibtexLibrary(lib, "references.bib")
-
-sameLib = loadLibrary("references.json")
+println(collect(keys(lib)))
+print(entryToString(friedmann, BibtexFormat()))
 ```
 
-### Format conversion
+```text
+["einstein1905a", "friedmann1922a"]
+@article{friedmann1922a,
+	author = {Friedmann, A.},
+	title = {\"Uber die Kr{\"u}mmung des Raumes},
+	year = {1922}
+}
+```
+
+## Messages and errors
+
+The library explains what it could not do, or what it left out, with a [`Diagnostic`](@ref).
+After a success, a single warning lists the remarks.
+A failure throws an [`ErrorZettelOperation`](@ref), which holds all of them.
 
 ```julia
-using Zettel
-
-convertBibliography("references.bib", "references.json", BibtexFormat(), JsonFormat())
-convertBibliography("references.json", "references.yml", JsonFormat(), YamlFormat())
-convertBibliography("references.yml", "references_roundtrip.bib", YamlFormat(), BibtexFormat())
+try
+	parseBibliography(BibtexFormat(), "@misc{a, year = 1905} @misc{a, year = 1915}")
+catch exception
+	showerror(stdout, exception)
+end
 ```
 
-### Fetch one DOI entry
-
-```julia
-using Zettel
-
-entry = fetchFromDoiSource(
-	"10.1002/andp.19053221004";
-	source = "crossref",
-	mailto = "you@example.org",
-)
-
-println(entry)
+```text
+ErrorZettelOperation: the operation "parse" failed with status 3.
+  convert.duplicateKey: the key "a" is repeated: Zettel.jl rejects such a file (entry "a")
 ```
 
-### Generate a `.bbl` from a LaTeX `.aux`
+Here, the keyword `policy` of [`parseBibliography`](@ref) says what to do with repeated keys: `policy = :rename` keeps both entries.
 
-```julia
-using Zettel
+## Formats
 
-writeBblFromAux(
-	"paper.aux";
-	libraryFiles = ["references.json"],
-	outputPath = "paper.bbl",
-	style = "plain",
-)
-```
+| Format | Type | Extensions |
+| --- | --- | --- |
+| BibTeX | [`BibtexFormat`](@ref) | `.bib`, `.bibtex` |
+| JSON | [`JsonFormat`](@ref) | `.json` |
+| JSON Lines | [`JsonLinesFormat`](@ref) | `.jsonl` |
+| YAML | [`YamlFormat`](@ref) | `.yaml`, `.yml` |
 
-## CLI Quick Start
+JSON, JSON Lines, and YAML are written by default as a list of entries with the keys `key`, `type`, and `fields`, in which `author` and other fields of names are lists.
+This is the layout of Zettel.jl 2.x (`profile = :zettelJl2`).
+With `profile = :version1` you get the document of the Rust library, with structured names; see [its description](https://github.com/rafaelab/zettel/blob/main/docs/book/src/reference/files.md).
 
-During development inside this repository, the most reliable entry point is the Julia command below, because it always uses the current source tree:
+## Where to go next
 
-```bash
-julia --project=. -e 'using Zettel; exit(Zettel.zettelCLI(; args = ARGS))' -- --help
-```
-
-If you have built the executable, you can also use:
-
-```bash
-bin/zettel --help
-```
-
-Common CLI tasks:
-
-```bash
-# simple two-file conversion
-bin/zettel references.bib references.json
-
-# explicit conversion mode
-bin/zettel convert references.json references.yml --to yaml
-
-# fetch one DOI entry
-bin/zettel doi 10.1038/nphys1170 --source crossref --mailto you@example.org --to yaml
-
-# paste one BibTeX entry from stdin
-pbpaste | bin/zettel paste --to json
-
-# update an existing library from one pasted BibTeX entry
-pbpaste | bin/zettel libupdate --library references.yml
-
-# generate a .bbl from an .aux file
-bin/zettel paper.aux --library references.json --output paper.bbl --style plain
-```
-
-## JSON and YAML Library Shape
-
-`writeJsonLibrary` and `writeYamlLibrary` serialise a library as a list of entry objects with three top-level keys: `key`, `type`, and `fields`.
-
-### JSON
-
-```json
-[
-	{
-		"key": "einstein1905a",
-		"type": "article",
-		"fields": {
-			"author": ["Einstein, A."],
-			"title": "Zur Elektrodynamik bewegter Körper",
-			"journal": "Annalen der Physik",
-			"year": "1905"
-		}
-	}
-]
-```
-
-### YAML
-
-```yaml
-- key: "einstein1905a"
-  type: "article"
-  fields:
-    author:
-      - "Einstein, A."
-    title: "Zur Elektrodynamik bewegter Körper"
-    journal: "Annalen der Physik"
-    year: "1905"
-```
-
-Internally, a [`ZettelEntry`](@ref) still stores person-like fields such as `author` and `collaboration` as BibTeX-style strings joined by ` and `. The JSON and YAML writers expand those fields back to arrays for readability.
-
-## Main Entry Points
-
-- [`ZettelEntry`](@ref), [`ZettelLibrary`](@ref)
-- [`loadLibrary`](@ref), [`saveLibrary`](@ref)
-- [`readBibtexString`](@ref), [`readJsonString`](@ref), [`readYamlString`](@ref)
-- [`writeBibtexLibrary`](@ref), [`writeJsonLibrary`](@ref), [`writeYamlLibrary`](@ref)
-- [`fetchFromDoiSource`](@ref)
-- [`writeBblFromAux`](@ref)
-- [`zettelCLI`](@ref)
-
-## Further Reading
-
-- [CLI Guide](cli.md)
-- [Examples](examples.md)
-- [CLI Build](juliac.md)
-- [API Reference](api.md)
+- [Examples](examples.md), one for each task
+- [Migration from 2.x](migration.md)
+- [API reference](api.md)

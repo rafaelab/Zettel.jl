@@ -11,9 +11,9 @@ makedocs(
 	),
 	pages = [
 		"Home" => "index.md",
-		"CLI Guide" => "cli.md",
 		"Examples" => "examples.md",
-		"CLI Build" => "juliac.md",
+		"Migration from 2.x" => "migration.md",
+		"Development" => "development.md",
 		"API" => "api.md",
 	],
 )
