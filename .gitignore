@@ -6,13 +6,10 @@ docs/site/
 docs/_build*
 docs/build
 docs/Manifest.toml
-bin/zettel
-lib/
 data/
 examples/tmp/*
-cli/.CondaPkg/
-cli/Manifest.toml
 .claude/
+.codex
 .CondaPkg/
 .DS_Store
 *.jl.cov
