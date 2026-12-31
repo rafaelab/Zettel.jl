@@ -3,6 +3,67 @@
 
 
 ---
+## 3.0.0 — 2026-12-31
+
+`Zettel.jl` is now an interface to the Rust library `libzettel` of [zettel](https://github.com/rafaelab/zettel).
+See the migration guide in the documentation for the replacements.
+
+### Core
+- **Breaking:** parsing, writing, names, keys, similarity, sorting, searching, LaTeX files, and DOI records are handled by `libzettel`, which `Pkg` downloads for macOS and Linux (x86-64 and ARM64) and Windows (x86-64). The environment variable `ZETTEL_LIBRARY` names another copy.
+- **Breaking:** the dependencies on Python (`pybtex`, through `Pybtex.jl` and `PythonCall.jl`), `HTTP`, `YAML`, `ProgressMeter`, `Printf`, and `Logging` are gone.
+- **Breaking:** failures of the library are `ErrorZettelOperation`, with a list of `Diagnostic`s, instead of `ArgumentError`.
+- New: `ErrorZettelLibrary`, for a library that is missing or does not fit.
+
+### Command line
+- **Breaking:** the command line is gone, with its executable, build scripts, and `zettelCLI`. The `zettel` program of the Rust repository replaces it.
+- **Breaking:** the extraction scripts of `tools/` and `ZETTEL_TOOLS_DIR` are gone.
+
+### Removed functions
+- **Breaking:** readers and writers: `readBibtexFile`, `readBibtexString`, `readBibtexEntry`, `readBibtexLibrary`, `writeBibtexLibrary`, `readJsonFile`, `readJsonString`, `readJsonEntry`, `readJsonLibrary`, `writeJsonLibrary`, `readYamlFile`, `readYamlString`, `readYamlEntry`, `readYamlLibrary`, `writeYamlLibrary`, `readEntries`.
+- **Breaking:** conversions: `bibtexToJson`, `jsonToBibtex`, `bibtexToYaml`, `yamlToBibtex`, `yamlToJson`, `jsonToYaml`; use `convertBibliography`.
+- **Breaking:** TeX and tidying: `decodeTex`, `encodeTex`, `fixJournalAbbreviations!`, `fixMonth!`, `orderFields!`.
+- **Breaking:** DOI: `fetchFromCrossref`, `fetchFromDataCite`, `fetchCrossrefJson`, `saveCrossrefJson`, `crossrefJsonToZettelJson`.
+- **Breaking:** similarity: `SimilarityConfig`, `similarityScores`, `totalSimilarityScore`, `verySimilarEntry`, `findVerySimilarEntry`, `similarityReport`.
+- **Breaking:** helpers: `getFileExtension`, `nonEmptyString`, `stripOuterBraces`, `encodeUriComponent`, `isAsciiUnreserved`, `entryKeyFromNameAndYear`, `getString`, `splitGivenName`, `personRoles`, and the internal `fileExtensionFromFormat`.
+
+### Reading and writing
+- New: `parseBibliography` and `renderBibliography`; `JsonLinesFormat`; the profile `:version1` of JSON, JSON Lines, and YAML.
+- **Breaking:** loading no longer rewrites months, expands journal macros, or reorders fields (see `normaliseLibrary`); braces inside values, empty fields, and `\ensuremath` are kept. Lists of names are written family name first.
+- **Breaking:** a name without a comma that is recognised as a collaboration (`CMS Collaboration`, `CTA Consortium`, `Telescope Array`) is kept whole, without braces, where 2.x lists were otherwise rewritten family name first. BibTeX writes it in braces. A name already in braces that is recognised is returned without them.
+- **Breaking:** collaborations that share a plural noun are read as separate names: `the ATLAS and CMS Collaborations` gives `ATLAS Collaboration and CMS Collaboration`.
+- Collaborations separated by commas (`The LIGO Scientific Collaboration, the Virgo Collaboration, and the KAGRA Collaboration`) are read as one name each, not as a person.
+- **Breaking:** where two or more collaborations follow one another, each loses a leading "the", "for the", or "on behalf of"; their capitals are kept.
+- **Breaking:** `generateKeys` uses the short collaboration token (`cms`) when the first author is a collaboration, and ignores a leading "the", "for the", or "on behalf of (the)" (`The Pierre Auger Collaboration` gives `auger`).
+- New: `texAccents = false` writes accented letters in BibTeX as they are, instead of as TeX commands.
+- **Breaking:** writing fails if information would be lost, unless `allowLoss` accepts it. By default, only the white space that BibTeX does not keep, such as empty lines between paragraphs, is accepted.
+- **Breaking:** a file with a repeated key is refused, unless a `policy` says what to do.
+- **Breaking:** the extension `.jsonl` and the format name `jsonl` mean `JsonLinesFormat`, instead of `JsonFormat`.
+- **Breaking:** `findEntryByKey` refuses a key that several entries have.
+- New: `convertBibliography` takes the formats from the extensions when they are not given, and the keywords `allowLoss`, `permissive`, `profile`, `macros`, and `texAccents`.
+- A file is replaced only once its new content is complete, so that a full disk or an interruption does not destroy a library.
+- `convertBibliography` keeps `@string` macros where the output can hold them.
+- **Breaking:** `entryToString` in JSON and YAML gives a list with one element.
+
+### Entries and libraries
+- **Breaking:** the constructor of `ZettelEntry` only copies the fields and lowers their names; names that become equal are an `ArgumentError`.
+- **Breaking:** `ZettelLibrary` refuses repeated keys, instead of keeping the last.
+- New: `getPersons`, `validateLibrary`, `normaliseLibrary`, `mergeLibraries`, `deduplicateLibrary`, `findDuplicates`, `generateKeys`.
+- `sort` and `sort!` take `by` and `rev`.
+- New: `searchEntries` takes `entryType` and `exact`.
+- **Breaking:** searching and sorting ignore diacritics and TeX accents as well as case; `filterByField` with an empty value selects the entries that have the field.
+
+### LaTeX
+- **Breaking:** `.bbl` files are written with the styles of zettel, so their content may differ; an unknown style is an `ErrorZettelOperation`.
+- **Breaking:** `writeBblFromAux` and `writeBibFromBbl` refuse to write over a file that they read. `libraryFiles` may be a single string.
+- **Breaking:** a missing `.aux` file is an `ArgumentError`. Files of `\@input` outside the directory of the main file are not read, with a warning.
+- No more progress or `@info` messages.
+
+### DOI
+- **Breaking:** the keyword `mailto` and the environment variables `CROSSREF_MAILTO`, `CROSSREF_PLUS_API_TOKEN`, `CROSSREF_USER_AGENT`, and `DATACITE_USER_AGENT` are gone; use `userAgent` and `plusToken`. Redirects are not followed.
+- **Breaking:** a `fetcher` returns the HTTP status and the body, `(status, body)`, instead of the body only.
+- **Breaking:** an entry keeps every plain value of the record of the provider as a field; an unknown source is an `ErrorZettelOperation`.
+
+---
 ## 2.6.7 — 2026-12-29
 
 ### CLI
