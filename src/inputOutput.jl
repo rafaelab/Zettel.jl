@@ -101,7 +101,7 @@ Put any other name that must not be split, such as that of an institution, in br
 
 # Keywords
 - `profile` [`Symbol`]: layout of JSON, JSON Lines, and YAML: `:zettelJl2`, the list of entries that Zettel.jl 2.x wrote, or `:version1`, the document of the Rust library, with structured names (default `:zettelJl2`)
-- `texAccents` [`Bool`]: whether BibTeX is written with TeX commands for accented and other special letters (`M{\\"u}ller`), as Zettel.jl 2.x did, instead of the letters themselves; characters without a command stay as they are (default `true`)
+- `texAccents` [`Bool`, `Nothing`]: whether BibTeX writes accented and other special letters as TeX commands (`M{\\"u}ller`), `true`, or as the letters themselves, in UTF-8, `false`; characters without a command, and fields that are not text or names, such as `url` or unknown ones, stay as they are. With `nothing`, the Rust library chooses, and for a [`ZettelLibrary`](@ref) it writes TeX commands, **even if the file that the library was read from typed the letters in UTF-8**, since the library does not keep the spelling; use [`convertBibliography`](@ref) on the file, or `false`, to keep them (default `nothing`). JSON, JSON Lines, and YAML are always in UTF-8
 - `allowLoss` [`Symbol`, `AbstractVector{<: AbstractString}`, `Tuple`]: losses of information to accept, with a warning, as `:all` or a list of diagnostic codes (default only `"convert.lossWhitespace"`: BibTeX trims values and turns each run of white space, such as an empty line between paragraphs, into one space)
 
 # Output
@@ -110,9 +110,9 @@ Put any other name that must not be split, such as that of an institution, in br
 # Exceptions
 - [`ErrorZettelOperation`](@ref) if `format` cannot hold the library unchanged and `allowLoss` does not accept it; the diagnostics name the codes
 """
-function renderBibliography(format::BibliographyFormat, lib::ZettelLibrary; profile = :zettelJl2, texAccents::Bool = true, allowLoss = _acceptedLoss)
-	output = (format = _getProtocolName(format), profile = profile, texAccents = texAccents, allowLoss = allowLoss)
-	response = _execute("render"; inputs = [(JsonFormat(), _encodeEntries(lib))], output = output)
+function renderBibliography(format::BibliographyFormat, lib::ZettelLibrary; profile = :zettelJl2, texAccents::Maybe{Bool} = nothing, allowLoss = _acceptedLoss)
+	output = (format = _getProtocolName(format), profile = profile, allowLoss = allowLoss)
+	response = _execute("render"; inputs = [(JsonFormat(), _encodeEntries(lib))], output = _addTexAccents(output, texAccents))
 	_reportDiagnostics(response.diagnostics)
 	return response.output::String
 end
@@ -281,7 +281,7 @@ If the conversion fails, an existing file at `outputPath` is left unchanged.
 - `permissive` [`Bool`]: whether to repair or skip what is malformed, with a warning, instead of failing (default `false`)
 - `profile` [`Symbol`]: layout of JSON, JSON Lines, and YAML, as in [`renderBibliography`](@ref); of these, only JSON and YAML with `:version1` hold macros, preambles, and comments (default `:zettelJl2`)
 - `macros` [`Symbol`]: whether `@string` macros are replaced by their values, `:expand`, or kept, `:keep` (default: `:keep` if the output can hold them, that is, BibTeX, and JSON and YAML with the profile `:version1`, and `:expand` otherwise)
-- `texAccents` [`Bool`]: whether BibTeX is written with TeX commands for accented letters, as in [`renderBibliography`](@ref) (default `true`)
+- `texAccents` [`Bool`, `Nothing`]: whether BibTeX writes accented letters as TeX commands, `true`, or in UTF-8, `false`, as in [`renderBibliography`](@ref). With `nothing`, they are TeX commands, unless the input is BibTeX that types some accented letter of a text field, a name, or an `@string` definition in UTF-8, in which case all letters are written in UTF-8 (default `nothing`). JSON, JSON Lines, and YAML are always in UTF-8
 
 # Output
 - `outputPath`
@@ -290,9 +290,9 @@ If the conversion fails, an existing file at `outputPath` is left unchanged.
 - `ArgumentError` if there is no file `inputPath`, if it is not UTF-8, or if an extension is unknown
 - [`ErrorZettelOperation`](@ref) if the input is malformed, or if information would be lost that `allowLoss` does not accept
 """
-function convertBibliography(inputPath::AbstractString, outputPath::AbstractString, fromFormat::BibliographyFormat = identifyBibliographyFormat(inputPath), toFormat::BibliographyFormat = identifyBibliographyFormat(outputPath); allowLoss = _acceptedLoss, permissive::Bool = false, profile = :zettelJl2, macros = _chooseMacros(toFormat, profile), texAccents::Bool = true)
-	output = (format = _getProtocolName(toFormat), profile = profile, macros = macros, allowLoss = allowLoss, texAccents = texAccents)
-	response = _execute("render"; inputs = [(fromFormat, _readFile(inputPath))], parse = (permissive = permissive, ), output = output)
+function convertBibliography(inputPath::AbstractString, outputPath::AbstractString, fromFormat::BibliographyFormat = identifyBibliographyFormat(inputPath), toFormat::BibliographyFormat = identifyBibliographyFormat(outputPath); allowLoss = _acceptedLoss, permissive::Bool = false, profile = :zettelJl2, macros = _chooseMacros(toFormat, profile), texAccents::Maybe{Bool} = nothing)
+	output = (format = _getProtocolName(toFormat), profile = profile, macros = macros, allowLoss = allowLoss)
+	response = _execute("render"; inputs = [(fromFormat, _readFile(inputPath))], parse = (permissive = permissive, ), output = _addTexAccents(output, texAccents))
 	_reportDiagnostics(response.diagnostics)
 
 	_writeFile(outputPath, response.output)
@@ -308,6 +308,15 @@ Treatment of `@string` macros that keeps them wherever the output can hold them.
 _chooseMacros(::BibtexFormat, _) = :keep
 _chooseMacros(::JsonLinesFormat, _) = :expand
 _chooseMacros(::BibliographyFormat, profile) = Symbol(profile) == :version1 ? :keep : :expand
+
+
+@doc """
+	_addTexAccents(output, texAccents)
+
+Add `texAccents` to the `output` of a request, unless it is `nothing`: the Rust library chooses the accents only if the member is absent.
+"""
+_addTexAccents(output::NamedTuple, ::Nothing) = output
+_addTexAccents(output::NamedTuple, texAccents::Bool) = merge(output, (texAccents = texAccents, ))
 
 
 # ----------------------------------------------------------------------------------------------- #
