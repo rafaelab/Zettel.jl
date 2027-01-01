@@ -321,7 +321,7 @@ end
 	writeBibFromBbl(bblPath, inputLibrary, outputPath; allowLoss)
 
 Write the entries of a library that a `.bbl` file cites to a new library, in citation order.
-The formats follow from the extensions, and the library is converted as by [`convertBibliography`](@ref) with its default keywords: `@string` macros are kept in BibTeX and expanded in other formats, and information that the format of `outputPath` cannot hold is an error unless `allowLoss` accepts it.
+The formats follow from the extensions, and the library is converted as by [`convertBibliography`](@ref) with its default keywords: `@string` macros are kept in BibTeX and expanded in other formats, accented letters are TeX commands in BibTeX unless a BibTeX `inputLibrary` types them in UTF-8, and information that the format of `outputPath` cannot hold is an error unless `allowLoss` accepts it.
 For example, a preamble of a BibTeX library cannot be written to JSON.
 If a key is in several entries, the last one is taken.
 The file at `outputPath` is written only after a success.
@@ -346,7 +346,7 @@ function writeBibFromBbl(bblPath::AbstractString, inputLibrary::AbstractString, 
 
 	inputs = [(identifyBibliographyFormat(inputLibrary), _readFile(inputLibrary))]
 	outputFormat = identifyBibliographyFormat(outputPath)
-	output = (format = _getProtocolName(outputFormat), profile = :zettelJl2, macros = _chooseMacros(outputFormat, :zettelJl2), allowLoss = allowLoss, texAccents = true)
+	output = (format = _getProtocolName(outputFormat), profile = :zettelJl2, macros = _chooseMacros(outputFormat, :zettelJl2), allowLoss = allowLoss)
 
 	response = _execute("extractCited"; inputs = inputs, options = (bbl = _readFile(bblPath), ), output = output)
 	_reportDiagnostics(response.diagnostics)

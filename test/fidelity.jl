@@ -69,9 +69,13 @@ end
 		"{\\'{a}}" => "á",
 		"{\\\"{o}}" => "ö",
 		"x {\\'a} y" => "x á y",
-		# capitals keep their braces, which protect them from a change of case (2.x removed them)
-		"{\\v{S}}ar{\\v{c}}evi{\\'c}" => "{Š}arčević",
-		"Sakall{\\i}, {\\.I}." => "Sakallı, {İ}.",
+		# BibTeX does not protect the case of a braced accent, so that its braces go
+		"{\\v{S}}ar{\\v{c}}evi{\\'c}" => "Šarčević",
+		"Sakall{\\i}, {\\.I}." => "Sakallı, İ.",
+		"{\\'a}{\\'a}" => "áá",
+		"{\\'a} {\\'e}" => "á é",
+		# double braces protect the case, and keep one pair
+		"{{\\\"o}}" => "{ö}",
 		# as TeX does, a control word swallows the space that follows (2.x: "ał b")
 		"a\\l b" => "ałb",
 		# 2.x left the accent over a dotless letter as written
@@ -79,10 +83,6 @@ end
 	]
 	@test readTexValues(first.(table)) == last.(table)
 
-	# a grouped accent that follows another one keeps its braces
-	@test_broken only(readTexValues(["{\\'a}{\\'a}"])) == "áá"
-	@test_broken only(readTexValues(["{\\'a} {\\'e}"])) == "á é"
-	@test_broken only(readTexValues(["{{\\\"o}}"])) == "ö"
 end
 
 
@@ -118,22 +118,20 @@ end
 
 # ----------------------------------------------------------------------------------------------- #
 #
-# since 2.6.5, `\ensuremath` was unwrapped into mathematics, as ADS writes it; Rust keeps it
+# since 2.6.5, `\ensuremath` was unwrapped into mathematics, as ADS writes it; Rust does so too, and braces it
 @testset "TeX: ensuremath" begin
 	table = [
-		"\\ensuremath{\\beta}" => "\$\\beta\$",
-		"The \\ensuremath{\\beta} Pictoris disk" => "The \$\\beta\$ Pictoris disk",
-		"\\ensuremath{\\gamma}-ray burst" => "\$\\gamma\$-ray burst",
-		"\\ensuremath{\\frac{a}{b}}" => "\$\\frac{a}{b}\$",
-		"\\ensuremath\\beta" => "\$\\beta\$",
-		"a\\ensuremath{b\\ensuremath{c}}d" => "a\$bc\$d",
-		"\$\\ensuremath{\\beta}\$" => "\$\\beta\$",
-		"{\\ensuremath{\\beta}}" => "\$\\beta\$",
-		"{\\ensuremath{\\Lambda}}CDM" => "\$\\Lambda\$CDM",
+		"\\ensuremath{\\beta}" => "{\$\\beta\$}",
+		"The \\ensuremath{\\beta} Pictoris disk" => "The {\$\\beta\$} Pictoris disk",
+		"\\ensuremath{\\gamma}-ray burst" => "{\$\\gamma\$}-ray burst",
+		"\\ensuremath{\\frac{a}{b}}" => "{\$\\frac{a}{b}\$}",
+		"\\ensuremath\\beta" => "{\$\\beta\$}",
+		"a\\ensuremath{b\\ensuremath{c}}d" => "a{\$b{c}\$}d",
+		"\$\\ensuremath{\\beta}\$" => "\${\\beta}\$",
+		"{\\ensuremath{\\beta}}" => "{\$\\beta\$}",
+		"{\\ensuremath{\\Lambda}}CDM" => "{\$\\Lambda\$}CDM",
 	]
-	for (tex, expected) ∈ table
-		@test_broken only(readTexValues([tex])) == expected
-	end
+	@test readTexValues(first.(table)) == last.(table)
 
 	# the text survives a round trip, so that LaTeX still compiles it
 	@test occursin("{\\ensuremath{\\beta}}", renderTex("title" => "{\\ensuremath{\\beta}}"))
@@ -155,7 +153,7 @@ end
 		"č" => "\\v{c}", "Š" => "\\v{S}", "ž" => "\\v{z}", "ř" => "\\v{r}", "ľ" => "\\v{l}", "ť" => "\\v{t}", "ň" => "\\v{n}", "ď" => "\\v{d}",
 		"ā" => "\\=a", "ē" => "\\=e", "ī" => "\\=i", "ō" => "\\=o", "ū" => "\\=u",
 		"ă" => "\\u{a}", "ğ" => "\\u{g}", "ő" => "\\H{o}", "ű" => "\\H{u}", "ą" => "\\k{a}", "ę" => "\\k{e}", "ż" => "\\.{z}", "ė" => "\\.{e}", "ç" => "\\c{c}", "Ç" => "\\c{C}",
-		"æ" => "\\ae{}", "Æ" => "\\AE{}", "ø" => "\\o{}", "Ø" => "\\O{}", "å" => "\\aa{}", "Å" => "\\AA{}", "ł" => "\\l{}", "Ł" => "\\L{}", "ß" => "\\ss{}",
+		"æ" => "{\\ae}", "Æ" => "{\\AE}", "ø" => "{\\o}", "Ø" => "{\\O}", "å" => "{\\aa}", "Å" => "{\\AA}", "ł" => "{\\l}", "Ł" => "{\\L}", "ß" => "{\\ss}",
 		"—" => "---", "–" => "--",
 	]
 	lib = ZettelLibrary([ZettelEntry("k$(idx)", "misc", OrderedDict("note" => character)) for (idx, (character, _)) ∈ enumerate(commands)])
@@ -256,7 +254,8 @@ end
 	@test_broken author("{Amenomori}, M. and others") == "Amenomori, M. and others"
 	@test_broken author("{M{\\\"u}ller}, Andr\\'e") == "Müller, André"
 	@test_broken author("{{\\v{S}}ar{\\v{c}}evi{\\'c}}, N.") == "Šarčević, N."
-	@test_broken author("Bi, X.~J.") == "Bi, X. J."
+	# a tie in a name is a space (2.x did the same)
+	@test author("Bi, X.~J.") == "Bi, X. J."
 end
 
 
@@ -269,12 +268,13 @@ end
 	@test getAuthors(entry) == "Doe, Jane and Roe, John"
 	@test getField(entry, "externalauthor") == "Smith, Alan and Jones, Beth"
 	@test getField(entry, "collaboration") == "ATLAS Collaboration"
-	@test getField(entry, "collaborationauthor") == "Kim, Lee and Park, Sun"
+	# names of collaborations are literal: braces keep the comma from making a person of them
+	@test getField(entry, "collaborationauthor") == "{Kim, Lee} and {Park, Sun}"
 
 	written = only(JSON3.read(entryToString(entry, JsonFormat()))).fields
 	@test written.author == ["Doe, Jane", "Roe, John"]
 	@test written.externalauthor == ["Smith, Alan", "Jones, Beth"]
-	@test written.collaborationauthor == ["Kim, Lee", "Park, Sun"]
+	@test written.collaborationauthor == ["{Kim, Lee}", "{Park, Sun}"]
 	@test written.collaboration == ["ATLAS Collaboration"]
 end
 
@@ -492,7 +492,7 @@ end
 		""")
 
 	# 2.x kept the case of the field names, so that "AUTHOR" was not found
-	@test fields["author"] == "Abbott, B.~P. and others"
+	@test fields["author"] == "Abbott, B. P. and others"
 	@test fields["primaryclass"] == "gr-qc"
 	@test fields["title"] == "{GW170817: Observation of Gravitational Waves}"
 	@test fields["pages"] == "891–921"

@@ -3,6 +3,16 @@
 
 
 ---
+## 3.0.1 — 2027-01-01
+
+### Reading and writing
+- The keyword `texAccents` of `renderBibliography` and `convertBibliography` defaults to `nothing` instead of `true`, and the Rust library chooses: `convertBibliography` from BibTeX that types accented letters in UTF-8 keeps them so. A `ZettelLibrary` is still written with TeX commands.
+- `writeBibFromBbl` keeps UTF-8 under the same rule, instead of always writing TeX commands.
+- With the new `libzettel`, braced accents and letter commands lose their braces on reading (`{\O}` gives `Ø`), `\ensuremath{X}` outside mathematics is read as `{$X$}`, ties in names become spaces, and `collaboration` and `collaborationauthor` are lists of literal names, split at `and` and at commas.
+- With the new `libzettel`, BibTeX writes letter commands as `{\ae}` instead of `\ae{}`.
+
+
+---
 ## 3.0.0 — 2026-12-31
 
 `Zettel.jl` is now an interface to the Rust library `libzettel` of [zettel](https://github.com/rafaelab/zettel).

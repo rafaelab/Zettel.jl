@@ -234,6 +234,56 @@ end
 ###################################################################################################
 
 
+@testset "convertBibliography: accents follow the BibTeX input unless texAccents says otherwise" begin
+	commands = raw"@misc{a, title = {K\\\"orper $\alpha$}}"
+	letters = raw"@misc{a, title = {Körper $\alpha$}}"
+	asCommands = raw"K{\\\"o}rper $\alpha$"
+	asLetters = raw"Körper $\alpha$"
+
+	mktempdir() do directory
+		input = joinpath(directory, "input.bib")
+		output = joinpath(directory, "output.bib")
+		# the text of the file is compared, since reading it back would decode the commands
+		function convertText(text; kwargs...)
+			write(input, text)
+			convertBibliography(input, output; kwargs...)
+			return read(output, String)
+		end
+
+		@test occursin(asCommands, convertText(commands))
+		@test occursin(asLetters, convertText(letters))
+		for text ∈ (commands, letters)
+			@test occursin(asCommands, convertText(text; texAccents = true))
+			@test occursin(asLetters, convertText(text; texAccents = false))
+		end
+
+		# one typed letter keeps the whole file in UTF-8
+		@test occursin("author = {Müller, A.}", convertText("@misc{a, author = {M\\\"uller, A.}, title = {Körper}}"))
+
+		json = joinpath(directory, "output.json")
+		for text ∈ (commands, letters)
+			write(input, text)
+			convertBibliography(input, json)
+			@test only(JSON3.read(read(json, String))).fields.title == asLetters
+		end
+
+		# the entries that a `.bbl` file cites keep the spelling of the library, too
+		bbl = joinpath(directory, "paper.bbl")
+		write(bbl, "\\begin{thebibliography}{1}\n\\bibitem{a}\n\\end{thebibliography}\n")
+		for (text, expected) ∈ ((commands, asCommands), (letters, asLetters))
+			write(input, text)
+			writeBibFromBbl(bbl, input, output)
+			@test occursin(expected, read(output, String))
+		end
+	end
+
+	# a library does not keep the spelling of its file
+	lib = parseBibliography(BibtexFormat(), letters)
+	@test occursin(asCommands, renderBibliography(BibtexFormat(), lib))
+	@test occursin(asLetters, renderBibliography(BibtexFormat(), lib; texAccents = false))
+end
+
+
 @testset "convertBibliography" begin
 	source = "@preamble{\"\\newcommand{\\x}{y}\"}\n@string{foo = {Foo Journal}}\n@article{a, author = {Doe, Jane}, journal = foo}\n"
 

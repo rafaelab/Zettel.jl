@@ -13,7 +13,7 @@ The types [`ZettelEntry`](@ref), [`ZettelLibrary`](@ref), and `PersonName` are k
 | `readBibtexEntry`, `readJsonEntry`, `readYamlEntry` | [`readEntry`](@ref) or [`entryFromString`](@ref) |
 | `writeBibtexLibrary`, `writeJsonLibrary`, `writeYamlLibrary` | [`saveLibrary`](@ref) or [`writeBibliography`](@ref) |
 | `bibtexToJson`, `jsonToBibtex`, `bibtexToYaml`, `yamlToBibtex`, `yamlToJson`, `jsonToYaml` | [`convertBibliography`](@ref) |
-| `decodeTex`, `encodeTex` | done on reading and on writing (`texAccents = false` writes the letters themselves) |
+| `decodeTex`, `encodeTex` | done on reading and on writing (`texAccents = false` writes the letters themselves in BibTeX) |
 | `fixJournalAbbreviations!`, `fixMonth!`, `orderFields!` | [`normaliseLibrary`](@ref) |
 | `fetchFromCrossref`, `fetchFromDataCite` | [`fetchFromDoiSource`](@ref) |
 | `fetchCrossrefJson`, `saveCrossrefJson`, `crossrefJsonToZettelJson` | [`fetchFromDoiSource`](@ref) and [`saveLibrary`](@ref); the raw record of the provider is no longer available |
@@ -32,9 +32,12 @@ The types [`ZettelEntry`](@ref), [`ZettelLibrary`](@ref), and `PersonName` are k
   Collaborations that share a plural noun, or are separated by commas, get one name each: `the ATLAS and CMS Collaborations` becomes `ATLAS Collaboration and CMS Collaboration`, and a series loses its leading "the".
   Capitals are kept as written.
   Put any other name that must not be split in braces (`{Max Planck Society}`), or it is taken for a person and becomes `Society, Max Planck`; do not count on a warning when a file is read.
-- **Braces inside values are kept**, as are empty fields. `\ensuremath` is left as it is.
+- **Braces inside values are mostly kept**, as are empty fields. A braced accent or letter command loses its braces (`{\O}` is read as `Ø`, and `{{\O}}` as `{Ø}`), since BibTeX does not protect the case of such a group.
+- **`\ensuremath{X}` outside mathematics** is read as `{$X$}`.
+- **`collaboration` and `collaborationauthor`** are lists of literal names, split at `and` and at commas, and never persons: a name with a comma, as in `"Kim, Lee"`, is returned in braces.
+- **Ties in names become spaces**: `B.~P.` is read as `B. P.`.
 - **Names are written family name first**, too, whatever the form in the entry, with a warning for a name that could be read in more than one way.
-- **TeX accents are still written in BibTeX**, in part with other braces (`{\"o}`). With `texAccents = false`, the letters themselves are written.
+- **TeX accents are still written in BibTeX**, in part with other braces (`{\"o}`, `{\ae}`), with one exception: [`convertBibliography`](@ref) and [`writeBibFromBbl`](@ref) keep UTF-8 if the BibTeX file that they read types accented letters in it. [`renderBibliography`](@ref), [`saveLibrary`](@ref), and the other writers of a [`ZettelLibrary`](@ref) write TeX commands, since a library does not keep the spelling of the file. `texAccents = true` or `false` forces either. JSON, JSON Lines, and YAML are always in UTF-8.
 - **Writing is strict.** If the format cannot hold the data, writing fails unless `allowLoss` accepts the loss. One loss is accepted by default, with a warning: BibTeX trims a value and turns each run of white space in it into one space, so that an abstract with several paragraphs becomes a single one.
 - **Repeated keys are refused** by `ZettelLibrary(entries)` (2.x kept the last) and on reading, even if the entries are equal. Choose a `policy` in [`parseBibliography`](@ref) to resolve them. Keys that differ only in case are read, with a warning, but a `policy` and [`mergeLibraries`](@ref) treat them as repeated.
 - **`@string` macros survive a conversion** from BibTeX to BibTeX, by [`convertBibliography`](@ref) and [`writeBibFromBbl`](@ref); elsewhere they are expanded.
